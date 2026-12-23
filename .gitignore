@@ -1,0 +1,17 @@
+# Gradle
+.gradle/
+build/
+out/
+*.log
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+
+# 本地运行产物
+.DS_Store
+Thumbs.db
+*.db
+cctr-desktop/
+release/
