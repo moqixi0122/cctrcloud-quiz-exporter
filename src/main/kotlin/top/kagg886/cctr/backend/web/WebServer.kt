@@ -5,7 +5,9 @@ import com.sun.net.httpserver.HttpServer
 import io.ktor.util.logging.KtorSimpleLogger
 import java.awt.Desktop
 import java.io.File
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
@@ -16,6 +18,8 @@ import java.util.concurrent.Executors
  */
 object WebServer {
     const val DEFAULT_PORT = 8765
+    const val APP_ID = "cctr-quiz"
+    private const val LOCK_PORT = 18765
     private val log = KtorSimpleLogger("WebServer")
 
     @Volatile
@@ -23,6 +27,10 @@ object WebServer {
         private set
 
     private var server: HttpServer? = null
+    private var lockSocket: java.net.ServerSocket? = null
+    private val portFile: File get() = WebQuizStore.webRoot.resolve("server.port")
+
+    val isRunning: Boolean get() = server != null
 
     val url: String get() = "http://127.0.0.1:$port/"
 
@@ -39,6 +47,7 @@ object WebServer {
                 s.start()
                 server = s
                 port = p
+                runCatching { portFile.writeText(p.toString()) }
                 log.info("web quiz server started: $url")
                 return
             } catch (e: Throwable) {
@@ -48,13 +57,61 @@ object WebServer {
         log.warn("web quiz server start failed", lastError)
     }
 
-    fun openInBrowser() {
+    /**
+     * 单实例锁：用固定回环端口做互斥（不依赖可能被占用的业务端口）。
+     * @return true 表示当前进程是唯一实例；false 表示已有实例在运行
+     */
+    fun acquireSingleInstanceLock(): Boolean {
+        if (lockSocket != null) return true
+        return try {
+            lockSocket = ServerSocket().apply {
+                reuseAddress = false
+                bind(InetSocketAddress(InetAddress.getLoopbackAddress(), LOCK_PORT), 1)
+            }
+            true
+        } catch (e: Throwable) {
+            lockSocket = null
+            false
+        }
+    }
+
+    /** 已有实例在运行时，读取它写下的实际端口并确认存活，返回其网址 */
+    fun runningInstanceUrl(): String? {
+        val candidates = buildList {
+            runCatching { portFile.readText().trim().toInt() }.getOrNull()?.let { add(it) }
+            add(DEFAULT_PORT)
+        }.distinct()
+        for (p in candidates) {
+            val found = runCatching {
+                val conn = (java.net.URL("http://127.0.0.1:$p/api/health").openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 200
+                    readTimeout = 400
+                    requestMethod = "GET"
+                }
+                try {
+                    if (conn.responseCode == 200) {
+                        conn.inputStream.use { it.readNBytes(4096).toString(StandardCharsets.UTF_8) }
+                    } else {
+                        null
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+            if (found != null && found.contains("\"app\":\"$APP_ID\"")) {
+                return "http://127.0.0.1:$p/"
+            }
+        }
+        return null
+    }
+
+    fun openInBrowser(target: String = url) {
         runCatching {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(URI(url))
+                Desktop.getDesktop().browse(URI(target))
             } else {
                 // 兜底：Windows 下直接调用 rundll32 打开默认浏览器
-                ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start()
+                ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", target).start()
             }
         }.onFailure { log.warn("open browser failed", it) }
     }
@@ -115,7 +172,7 @@ object WebServer {
 
                 "/api/health" -> respond(
                     ex, 200, "application/json; charset=utf-8",
-                    """{"ok":true,"port":$port}""".toByteArray(StandardCharsets.UTF_8), noCache = true
+                    """{"ok":true,"port":$port,"app":"$APP_ID"}""".toByteArray(StandardCharsets.UTF_8), noCache = true
                 )
 
                 else -> serveStatic(ex, path)
