@@ -1,5 +1,5 @@
 /* ============================================================
-   融智云考刷题 · 本地题库  —  样式表
+   融智云考题库导出 · 本地题库  —  样式表
    ============================================================ */
 :root {
   --bg: #f2f6f5;
@@ -393,12 +393,17 @@ a.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); bord
   .hero-art { display: none; }
 }
 @media (max-width: 640px) {
-  .container { padding: 0 14px; }
-  .topbar-inner { height: 56px; gap: 10px; }
+  .container { padding: 0 12px; }
+  .topbar-inner { height: 56px; gap: 8px; }
+  .brand { gap: 8px; }
+  .brand-logo { width: 32px; height: 32px; border-radius: 10px; }
   .brand-text small { display: none; }
-  .brand-text b { font-size: 15.5px; }
-  .nav { gap: 2px; }
-  .nav-item { padding: 7px 9px; font-size: 13.5px; gap: 5px; }
+  /* 软件名较长：小屏收紧字距，导航只保留文字，避免顶栏横向溢出 */
+  .brand-text b { font-size: 13.5px; letter-spacing: 0; white-space: nowrap; }
+  .nav { gap: 0; }
+  .nav-item { padding: 6px 7px; font-size: 13px; gap: 0; }
+  .nav-item > svg { display: none; }
+  .nav-badge { min-width: 17px; height: 17px; padding: 0 4px; font-size: 11px; margin-left: 3px; }
   .nav-item .nav-label-long { display: none; }
   .page { padding: 16px 0 46px; }
   .hero { border-radius: 20px; }
@@ -456,7 +461,7 @@ a.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); bord
 .imp-grow { flex: 1; }
 .imp-empty { padding: 28px; text-align: center; color: var(--muted); }
 @media (max-width: 640px) {
-  .topbar-import { padding: 8px 10px; margin-left: -14px; }
+  .topbar-import { padding: 8px 10px; margin-left: 0; }
   .topbar-import span { display: none; }
   .imp-practices { max-height: 46vh; }
   .imp-p-meta { margin-left: 0; width: 100%; }

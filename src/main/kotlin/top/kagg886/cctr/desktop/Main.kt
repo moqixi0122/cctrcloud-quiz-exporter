@@ -101,7 +101,7 @@ fun main() {
 
 private fun showError(msg: String) {
     runCatching {
-        JOptionPane.showMessageDialog(null, msg, "融智云考刷题", JOptionPane.ERROR_MESSAGE)
+        JOptionPane.showMessageDialog(null, msg, "融智云考题库导出", JOptionPane.ERROR_MESSAGE)
     }.onFailure { log.warn("show error dialog failed: $msg", it) }
 }
 

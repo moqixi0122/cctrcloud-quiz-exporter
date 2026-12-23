@@ -49,7 +49,7 @@ object TrayApp {
             return
         }
         runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
-        val icon = TrayIcon(loadIcon(), "融智云考刷题 · 双击打开网页").apply {
+        val icon = TrayIcon(loadIcon(), "融智云考题库导出 · 双击打开网页").apply {
             isImageAutoSize = true
             addActionListener { runCatching { onOpenWeb() } }
         }
@@ -75,7 +75,7 @@ object TrayApp {
         log.info("notify: $msg")
         val icon = trayIcon ?: return
         runCatching {
-            icon.displayMessage("融智云考刷题", msg, TrayIcon.MessageType.INFO)
+            icon.displayMessage("融智云考题库导出", msg, TrayIcon.MessageType.INFO)
         }.onFailure { log.warn("tray notify failed", it) }
     }
 

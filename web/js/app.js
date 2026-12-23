@@ -1,5 +1,5 @@
 /* ============================================================
-   融智云考刷题 · 本地题库  —  单页应用逻辑（原生 JS，无外部依赖）
+   融智云考题库导出 · 本地题库  —  单页应用逻辑（原生 JS，无外部依赖）
    ============================================================ */
 (function () {
   'use strict';
@@ -43,7 +43,7 @@
     if (db.records) Object.keys(db.records).forEach(id => { if (!QMAP.has(String(id))) delete db.records[id]; });
     if (db.picks) Object.keys(db.picks).forEach(id => { if (!PMAP.has(String(id))) delete db.picks[id]; });
     if (db.favorites) db.favorites = db.favorites.filter(id => QMAP.has(String(id)));
-    document.title = `融智云考刷题 · ${LESSONS.join(' / ') || '本地题库'}`;
+    document.title = `融智云考题库导出 · ${LESSONS.join(' / ') || '本地题库'}`;
   }
 
   const isMulti = q => !!(q && q.options && q.options.length && (q.correct || []).length > 1);
@@ -335,7 +335,7 @@
     return `<header class="topbar"><div class="container topbar-inner">
       <a href="#" class="brand" data-action="nav" data-view="home">
         <span class="brand-logo">${ICON.logo}</span>
-        <span class="brand-text"><b>融智云考刷题</b><small>${esc(LESSONS.join(' / ') || '本地题库')}</small></span>
+        <span class="brand-text"><b>融智云考题库导出</b><small>${esc(LESSONS.join(' / ') || '本地题库')}</small></span>
       </a>
       <nav class="nav">
         ${item('home', ICON.home, '题库')}
@@ -772,6 +772,37 @@
     Object.values(st.selection || {}).forEach(ch => Object.values(ch).forEach(a => { n += a.length; }));
     return n;
   }
+  // 勾选变化时只原地更新相关 DOM（芯片高亮、复选框、计数、按钮），不重建弹窗，避免列表闪烁/滚回顶部
+  function impSyncDom() {
+    const st = ui.import; if (!st) return;
+    const modal = document.querySelector('.import-modal.import-wide'); if (!modal) return;
+    const ps = st.practices || [];
+    modal.querySelectorAll('.imp-practice').forEach(pEl => {
+      const p = ps.find(x => String(x.id) === String(pEl.dataset.pid)); if (!p) return;
+      const typeIds = (p.types || []).map(t => String(t.id));
+      let allCh = typeIds.length > 0;
+      pEl.querySelectorAll('.imp-chapter').forEach(cEl => {
+        const cur = impSel(st, p.id, cEl.dataset.cid).map(String);
+        const all = typeIds.length > 0 && cur.length === typeIds.length;
+        if (!all) allCh = false;
+        const chk = cEl.querySelector('.imp-chk input');
+        if (chk) chk.checked = all;
+        cEl.querySelectorAll('.chip[data-tid]').forEach(chip => {
+          chip.classList.toggle('on', cur.includes(String(chip.dataset.tid)));
+        });
+      });
+      const pChk = pEl.querySelector('.imp-p-head .imp-chk input');
+      if (pChk) pChk.checked = allCh;
+    });
+    const total = impCount(st);
+    const cnt = modal.querySelector('[data-imp-count]');
+    if (cnt) cnt.textContent = String(total);
+    const btn = modal.querySelector('[data-action="import-export"]');
+    if (btn && !st.loading) {
+      btn.disabled = !total;
+      btn.textContent = `导入所选（${total}）`;
+    }
+  }
   function importModalHtml() {
     const st = ui.import;
     if (!st) return '';
@@ -813,12 +844,12 @@
         const cur = impSel(st, p.id, c.id);
         const all = typeIds.length > 0 && cur.length === typeIds.length;
         const chips = (p.types || []).map(t => `<button type="button" class="chip ${cur.includes(String(t.id)) ? 'on' : ''}" data-action="imp-toggle-type" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" data-tid="${esc(t.id)}">${esc(t.name)}</button>`).join('');
-        return `<div class="imp-chapter">
+        return `<div class="imp-chapter" data-cid="${esc(c.id)}">
           <label class="imp-chk"><input type="checkbox" data-action="imp-toggle-chapter" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" ${all ? 'checked' : ''}><span>${esc(c.name)}</span></label>
           <div class="imp-types">${chips || '<span class="imp-none">该章节暂无题型</span>'}</div>
         </div>`;
       }).join('');
-      return `<div class="imp-practice">
+      return `<div class="imp-practice" data-pid="${esc(p.id)}">
         <div class="imp-p-head">
           <label class="imp-chk"><input type="checkbox" data-action="imp-toggle-practice" data-pid="${esc(p.id)}" ${allCh ? 'checked' : ''}><b>${esc(p.name)}</b></label>
           <span class="imp-p-meta">${esc(p.lesson || '')}${p.teacher ? ' · ' + esc(p.teacher) : ''} · ${(p.chapters || []).length} 章 · ${(p.types || []).length} 种题型</span>
@@ -830,7 +861,7 @@
       <div class="modal import-modal import-wide">
         <button class="btn btn-ghost btn-icon imp-close" data-action="modal-close" aria-label="关闭" ${st.loading ? 'disabled' : ''}>${ICON.x}</button>
         <h3>选择要导入的练习</h3>
-        <p class="m-sub">当前账号：<b>${esc(st.userName || '')}</b> · 勾选练习、章节和题型，已选 <b>${total}</b> 项</p>
+        <p class="m-sub">当前账号：<b>${esc(st.userName || '')}</b> · 勾选练习、章节和题型，已选 <b data-imp-count>${total}</b> 项</p>
         ${st.error ? `<div class="imp-error">${esc(st.error)}</div>` : ''}
         <div class="imp-practices">${ps.length ? cards : '<div class="imp-empty">这个账号下没有可导入的练习</div>'}</div>
         <div class="modal-actions imp-actions">
@@ -882,7 +913,7 @@
         st.captcha = ''; st.captchaTs = Date.now(); render();
       }
     } catch (e) {
-      st.loading = false; st.error = '无法连接本地服务，请确认 CCTRQuiz 程序仍在运行';
+      st.loading = false; st.error = '无法连接本地服务，请确认 融智云考题库导出 程序仍在运行';
       st.captcha = ''; st.captchaTs = Date.now(); render();
     }
   }
@@ -994,6 +1025,9 @@
   /* ---------------- 渲染 ---------------- */
   function render() {
     clearInterval(clockTimer);
+    // 重绘前记住导入弹窗列表的滚动位置，重绘后恢复，避免弹窗内容"跳回顶部"
+    const prevImpList = app.querySelector('.imp-practices');
+    const impScroll = prevImpList ? prevImpList.scrollTop : 0;
     let viewHtml = '';
     if (ui.view === 'home') viewHtml = homeHtml();
     else if (ui.view === 'wrong') viewHtml = wrongHtml();
@@ -1003,6 +1037,10 @@
       else viewHtml = quizShellHtml(db.session);
     }
     app.innerHTML = `${topbarHtml()}<main class="page"><div class="container">${viewHtml}</div></main>${modalHtml()}${sheetHtml()}`;
+    if (impScroll) {
+      const nextImpList = app.querySelector('.imp-practices');
+      if (nextImpList) nextImpList.scrollTop = impScroll;
+    }
     afterRender();
   }
 
@@ -1072,14 +1110,14 @@
         const cur = impSel(st, pid, cid).map(String);
         const i = cur.indexOf(tid);
         if (i >= 0) cur.splice(i, 1); else cur.push(tid);
-        impSetSel(st, pid, cid, cur); render();
+        impSetSel(st, pid, cid, cur); impSyncDom();
         break;
       }
       case 'imp-toggle-chapter': {
         const st = ui.import; if (!st || st.loading) break;
         const p = (st.practices || []).find(x => String(x.id) === String(el.dataset.pid)); if (!p) break;
         impSetSel(st, p.id, el.dataset.cid, el.checked ? (p.types || []).map(t => String(t.id)) : []);
-        render();
+        impSyncDom();
         break;
       }
       case 'imp-toggle-practice': {
@@ -1087,7 +1125,7 @@
         const p = (st.practices || []).find(x => String(x.id) === String(el.dataset.pid)); if (!p) break;
         const ids = el.checked ? (p.types || []).map(t => String(t.id)) : [];
         (p.chapters || []).forEach(c => impSetSel(st, p.id, c.id, ids));
-        render();
+        impSyncDom();
         break;
       }
       case 'pick': {
