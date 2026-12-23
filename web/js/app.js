@@ -79,11 +79,11 @@
     return (div.textContent || '').replace(/\s+/g, ' ').trim();
   }
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 1800);
   }
 
   /* ---------------- 图标 ---------------- */
@@ -117,6 +117,7 @@
     sparkle: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>'),
     menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
     upload: svg('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>'),
+    pdf: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/>'),
   };
 
   /* ---------------- 本地存储 ---------------- */
@@ -407,6 +408,7 @@
         <div class="chip-row"><span class="chip-label">题型</span><div class="chips">${typeChips}</div></div>
         <div class="p-foot">
           <span class="p-count">当前筛选共 <b>${filtered.length}</b> 题</span>
+          <button class="btn btn-outline btn-sm" data-action="export-practice-pdf" data-pid="${pid}" ${filtered.length ? '' : 'disabled'} title="按当前筛选导出 PDF">${ICON.pdf} 导出 PDF</button>
           <button class="btn btn-outline btn-sm" data-action="start-random" data-pid="${pid}" ${filtered.length ? '' : 'disabled'}>${ICON.shuffle} 随机</button>
           <button class="btn btn-primary btn-sm" data-action="start" data-pid="${pid}" ${filtered.length ? '' : 'disabled'}>开始练习 ${ICON.arrowRight}</button>
         </div>
@@ -476,7 +478,10 @@
     </section>
     ${resumeHtml}
 
-    <div class="section-head"><h2>题库练习</h2><span>选好章节与题型后开始，支持顺序 / 随机</span></div>
+    <div class="section-head">
+      <div class="section-title"><h2>题库练习</h2><span>选好章节与题型后开始，支持顺序 / 随机；PDF 会按当前筛选导出</span></div>
+      <button class="btn btn-outline btn-sm section-action" data-action="export-all-pdf" ${ALL.length ? '' : 'disabled'}>${ICON.pdf} 导出全部 PDF</button>
+    </div>
     <div class="p-grid">${cards}</div>`}
 
     <div class="home-foot">
@@ -651,6 +656,7 @@
         <h1>${esc(s.title)}</h1>
         <p>${esc(s.sub || '')}</p>
       </div>
+      <button class="btn btn-outline btn-sm quiz-pdf-btn" data-action="quiz-pdf" title="导出本次练习 PDF">${ICON.pdf}<span class="quiz-pdf-label">导出 PDF</span></button>
       <span class="quiz-clock">${ICON.clock}<span id="clock">00:00</span></span>
     </div>
     <div class="quiz-wrap">
@@ -755,7 +761,7 @@
   function newImportState() {
     return {
       step: 'login', schoolId: '', username: '', password: '', captcha: '', error: '',
-      loading: false, practices: null, userName: '', selection: {}, captchaTs: Date.now(),
+      loading: false, action: '', practices: null, userName: '', selection: {}, captchaTs: Date.now(),
     };
   }
   function impSel(st, pid, cid) {
@@ -797,10 +803,19 @@
     const total = impCount(st);
     const cnt = modal.querySelector('[data-imp-count]');
     if (cnt) cnt.textContent = String(total);
-    const btn = modal.querySelector('[data-action="import-export"]');
-    if (btn && !st.loading) {
-      btn.disabled = !total;
-      btn.textContent = `导入所选（${total}）`;
+    const exportBtn = modal.querySelector('[data-action="import-export"]');
+    const pdfBtn = modal.querySelector('[data-action="import-pdf"]');
+    if (!st.loading) {
+      if (exportBtn) {
+        exportBtn.disabled = !total;
+        const label = exportBtn.querySelector('[data-imp-export-label]');
+        if (label) label.textContent = `导入所选（${total}）`;
+      }
+      if (pdfBtn) {
+        pdfBtn.disabled = !total;
+        const label = pdfBtn.querySelector('[data-imp-pdf-label]');
+        if (label) label.textContent = `导出 PDF（${total}）`;
+      }
     }
   }
   function importModalHtml() {
@@ -864,11 +879,13 @@
         <p class="m-sub">当前账号：<b>${esc(st.userName || '')}</b> · 勾选练习、章节和题型，已选 <b data-imp-count>${total}</b> 项</p>
         ${st.error ? `<div class="imp-error">${esc(st.error)}</div>` : ''}
         <div class="imp-practices">${ps.length ? cards : '<div class="imp-empty">这个账号下没有可导入的练习</div>'}</div>
+        <div class="imp-hint imp-pdf-hint">「导出 PDF」会直接下载所选题目 PDF（含正确答案、参考答案与解析），不会改动本地网页题库。</div>
         <div class="modal-actions imp-actions">
           <button class="btn btn-ghost" data-action="import-logout" ${st.loading ? 'disabled' : ''}>切换账号</button>
           <span class="imp-grow"></span>
           <button class="btn btn-outline" data-action="modal-close" ${st.loading ? 'disabled' : ''}>取消</button>
-          <button class="btn btn-primary" data-action="import-export" ${(!total || st.loading) ? 'disabled' : ''}>${st.loading ? '正在查询题目并导入…' : `导入所选（${total}）`}</button>
+          <button class="btn btn-outline" data-action="import-pdf" ${(!total || st.loading) ? 'disabled' : ''}>${ICON.pdf}<span data-imp-pdf-label>${st.loading && st.action === 'pdf' ? '正在生成 PDF…' : `导出 PDF（${total}）`}</span></button>
+          <button class="btn btn-primary" data-action="import-export" ${(!total || st.loading) ? 'disabled' : ''}><span data-imp-export-label>${st.loading && st.action === 'import' ? '正在查询题目并导入…' : `导入所选（${total}）`}</span></button>
         </div>
       </div>
     </div>`;
@@ -917,17 +934,73 @@
       st.captcha = ''; st.captchaTs = Date.now(); render();
     }
   }
-  async function doImportExport() {
-    const st = ui.import;
-    if (!st || st.loading || st.step !== 'select') return;
+  function collectImpSelection(st) {
     const sel = {}; let count = 0;
-    Object.entries(st.selection || {}).forEach(([pid, ch]) => {
+    Object.entries((st && st.selection) || {}).forEach(([pid, ch]) => {
       const o = {};
       Object.entries(ch || {}).forEach(([cid, ids]) => { if (ids && ids.length) { o[cid] = ids.slice(); count += ids.length; } });
       if (Object.keys(o).length) sel[pid] = o;
     });
+    return { sel, count };
+  }
+  function fileNameFromResponse(res, fallback) {
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+    if (m) { try { return decodeURIComponent(m[1].trim()); } catch (e) { /* ignore */ } }
+    const m2 = cd.match(/filename\s*=\s*"?([^";]+)"?/i);
+    return (m2 && m2[1]) ? m2[1].trim() : fallback;
+  }
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename || '融智云考题库.pdf';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  }
+  async function readPdfError(res, fallback) {
+    let msg = fallback;
+    try {
+      const d = await res.json();
+      if (d && d.error) msg = d.error;
+    } catch (e) { /* ignore */ }
+    return msg;
+  }
+  async function exportLocalPdf(payload, fallbackName) {
+    if (ui.modal && ui.modal.type === 'pdf-loading') return;
+    const prevScroll = window.scrollY;
+    ui.modal = { type: 'pdf-loading' };
+    render();
+    try {
+      const res = await fetch('/api/quiz/pdf', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload || {}),
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || ct.includes('application/json')) {
+        throw new Error(await readPdfError(res, 'PDF 生成失败，请稍后重试'));
+      }
+      const blob = await res.blob();
+      triggerBlobDownload(blob, fileNameFromResponse(res, fallbackName || '融智云考题库.pdf'));
+      ui.modal = null;
+      keepScroll = prevScroll;
+      render();
+      toast('PDF 已生成，已开始下载', 2400);
+    } catch (e) {
+      ui.modal = null;
+      keepScroll = prevScroll;
+      render();
+      toast((e && e.message) || 'PDF 生成失败，请稍后重试', 4200);
+    }
+  }
+  async function doImportExport() {
+    const st = ui.import;
+    if (!st || st.loading || st.step !== 'select') return;
+    const { sel, count } = collectImpSelection(st);
     if (!count) { toast('请先勾选要导入的练习、章节和题型'); return; }
-    st.loading = true; st.error = ''; render();
+    st.loading = true; st.action = 'import'; st.error = ''; render();
     try {
       const res = await fetch('/api/cctr/export', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -941,13 +1014,44 @@
         toast(`导入成功：本次 ${d.exported} 题，题库共 ${d.total} 题`);
         window.scrollTo(0, 0);
       } else if (d && d.needLogin) {
-        st.loading = false; st.step = 'login'; st.error = d.error || '登录已失效，请重新登录';
+        st.loading = false; st.action = ''; st.step = 'login'; st.error = d.error || '登录已失效，请重新登录';
         st.captcha = ''; st.captchaTs = Date.now(); st.selection = {}; render();
       } else {
-        st.loading = false; st.error = (d && d.error) || '导入失败，请稍后重试'; render();
+        st.loading = false; st.action = ''; st.error = (d && d.error) || '导入失败，请稍后重试'; render();
       }
     } catch (e) {
-      st.loading = false; st.error = '无法连接本地服务，请确认程序仍在运行'; render();
+      st.loading = false; st.action = ''; st.error = '无法连接本地服务，请确认程序仍在运行'; render();
+    }
+  }
+  async function doImportPdf() {
+    const st = ui.import;
+    if (!st || st.loading || st.step !== 'select') return;
+    const { sel, count } = collectImpSelection(st);
+    if (!count) { toast('请先勾选要导出的练习、章节和题型'); return; }
+    st.loading = true; st.action = 'pdf'; st.error = ''; render();
+    try {
+      const res = await fetch('/api/cctr/export/pdf', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selection: sel }),
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!res.ok || ct.includes('application/json')) {
+        let d = null;
+        try { d = await res.json(); } catch (e) { /* ignore */ }
+        if (d && d.needLogin) {
+          st.loading = false; st.action = ''; st.step = 'login'; st.error = d.error || '登录已失效，请重新登录';
+          st.captcha = ''; st.captchaTs = Date.now(); st.selection = {}; render();
+          return;
+        }
+        throw new Error((d && d.error) || 'PDF 生成失败，请稍后重试');
+      }
+      const blob = await res.blob();
+      triggerBlobDownload(blob, fileNameFromResponse(res, '融智云考题库-已选题目.pdf'));
+      st.loading = false; st.action = ''; st.error = '';
+      if (ui.import === st) render();
+      toast('PDF 已生成，已开始下载', 2400);
+    } catch (e) {
+      st.loading = false; st.action = ''; st.error = (e && e.message) || 'PDF 生成失败，请稍后重试'; render();
     }
   }
   async function doImportLogout() {
@@ -965,6 +1069,15 @@
   function modalHtml() {
     const m = ui.modal; if (!m) return '';
     if (m.type === 'import') return importModalHtml();
+    if (m.type === 'pdf-loading') {
+      return `<div class="modal-mask">
+        <div class="modal pdf-loading-modal">
+          <div class="pdf-spinner"></div>
+          <h3>正在生成 PDF…</h3>
+          <p class="m-sub">正在整理题目并排版，题目较多时可能需要十几秒，请稍候。</p>
+        </div>
+      </div>`;
+    }
     if (m.type === 'summary') {
       const d = m.data;
       return `<div class="modal-mask" data-action="modal-mask">
@@ -1098,6 +1211,7 @@
       case 'open-import': openImport(); break;
       case 'import-login': doImportLogin(); break;
       case 'import-export': doImportExport(); break;
+      case 'import-pdf': doImportPdf(); break;
       case 'import-logout': doImportLogout(); break;
       case 'import-refresh-captcha': {
         const st = ui.import;
@@ -1138,6 +1252,25 @@
       }
       case 'start': startPractice(el.dataset.pid, false); break;
       case 'start-random': startPractice(el.dataset.pid, true); break;
+      case 'export-practice-pdf': {
+        const pid = String(el.dataset.pid);
+        const p = PMAP.get(pid);
+        if (!p) break;
+        const pick = Object.assign({ cid: 'all', type: 'all' }, db.picks[pid]);
+        const cid = pick.cid || 'all', type = pick.type || 'all';
+        if (!filterQs(pid, cid, type).length) { toast('当前筛选下没有题目'); break; }
+        exportLocalPdf({ practiceId: pid, chapterId: cid, type }, titleOfPractice(pid, cid, type) + '.pdf');
+        break;
+      }
+      case 'export-all-pdf':
+        if (!ALL.length) { toast('题库还是空的，请先导入题库'); break; }
+        exportLocalPdf({ practiceId: 'all', chapterId: 'all', type: 'all' }, '融智云考题库-全部.pdf');
+        break;
+      case 'quiz-pdf': {
+        if (!s) break;
+        exportLocalPdf({ ids: s.qids, title: s.title }, (s.title || '本次练习') + '.pdf');
+        break;
+      }
       case 'resume': if (s) { ui.view = 'quiz'; ui.modal = null; keepScroll = null; persistAndRender(); window.scrollTo(0, 0); } break;
       case 'again-last': {
         const l = db.last;

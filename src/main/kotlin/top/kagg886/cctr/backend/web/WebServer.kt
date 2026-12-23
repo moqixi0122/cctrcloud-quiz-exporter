@@ -3,12 +3,16 @@ package top.kagg886.cctr.backend.web
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.util.logging.KtorSimpleLogger
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.awt.Desktop
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 
@@ -41,7 +45,9 @@ object WebServer {
             try {
                 val s = HttpServer.create(InetSocketAddress("127.0.0.1", p), 0)
                 s.createContext("/") { exchange -> handle(exchange) }
-                s.executor = Executors.newFixedThreadPool(4) { r ->
+                // PDF 导出时有一个线程等待无界面浏览器，浏览器又会回连本服务加载打印页和图片，
+                // 因此线程数需要留出余量，避免并发导出时互相占满。
+                s.executor = Executors.newFixedThreadPool(10) { r ->
                     Thread(r, "cctr-web").apply { isDaemon = true }
                 }
                 s.start()
@@ -121,6 +127,18 @@ object WebServer {
             val method = ex.requestMethod ?: "GET"
             val path = ex.requestURI.path.ifEmpty { "/" }
 
+            // 网页端 PDF 导出（返回 application/pdf；失败时返回 JSON）
+            if (path == "/api/quiz/pdf" || path == "/api/cctr/export/pdf") {
+                if (method != "POST") {
+                    respond(ex, 405, "text/plain; charset=utf-8", "Method Not Allowed".toByteArray())
+                    return
+                }
+                val body = ex.requestBody.use { it.readNBytes(2 * 1024 * 1024).toString(StandardCharsets.UTF_8) }
+                val result = if (path == "/api/quiz/pdf") WebPdfExporter.exportLocalBank(body) else WebImportApi.exportPdf(body)
+                respondPdf(ex, result)
+                return
+            }
+
             // 网页端内置导入题库接口（POST JSON）
             if (path == "/api/cctr/login" || path == "/api/cctr/export" || path == "/api/cctr/logout") {
                 if (method != "POST") {
@@ -165,6 +183,16 @@ object WebServer {
                     ex, 200, "application/json; charset=utf-8",
                     WebImportApi.session().toByteArray(StandardCharsets.UTF_8), noCache = true
                 )
+
+                "/api/pdf/page" -> {
+                    val token = queryParam(ex.requestURI.rawQuery, "token").orEmpty()
+                    val html = WebPdfExporter.pageHtml(token)
+                    if (html == null) {
+                        respond(ex, 404, "text/plain; charset=utf-8", "Not Found".toByteArray(), noCache = true)
+                    } else {
+                        respond(ex, 200, "text/html; charset=utf-8", html.toByteArray(StandardCharsets.UTF_8), noCache = true)
+                    }
+                }
 
                 "/favicon.ico" -> {
                     ex.sendResponseHeaders(204, -1)
@@ -211,6 +239,46 @@ object WebServer {
         }
         val noCache = rel.endsWith(".html") || rel.endsWith(".js") || rel.endsWith(".css") || rel == "index.html"
         respond(ex, 200, mimeOf(rel), bytes, noCache = noCache, cacheSeconds = if (noCache) 0 else 86400)
+    }
+
+    private fun respondPdf(ex: HttpExchange, result: PdfExportResult) {
+        when (result) {
+            is PdfExportResult.Success -> {
+                val encoded = URLEncoder.encode(result.fileName, StandardCharsets.UTF_8.name()).replace("+", "%20")
+                ex.responseHeaders.add(
+                    "Content-Disposition",
+                    "attachment; filename=\"cctr-quiz.pdf\"; filename*=UTF-8''$encoded"
+                )
+                respond(ex, 200, "application/pdf", result.bytes, noCache = true)
+            }
+            is PdfExportResult.Failure -> {
+                val body = buildJsonObject {
+                    put("ok", false)
+                    put("error", result.error)
+                    if (result.needLogin) put("needLogin", true)
+                }.toString()
+                respond(
+                    ex,
+                    if (result.needLogin) 401 else 400,
+                    "application/json; charset=utf-8",
+                    body.toByteArray(StandardCharsets.UTF_8),
+                    noCache = true
+                )
+            }
+        }
+    }
+
+    private fun queryParam(rawQuery: String?, name: String): String? {
+        if (rawQuery.isNullOrBlank()) return null
+        for (part in rawQuery.split("&")) {
+            val kv = part.split("=", limit = 2)
+            val key = runCatching { URLDecoder.decode(kv[0], StandardCharsets.UTF_8.name()) }.getOrDefault(kv[0])
+            if (key == name) {
+                val value = if (kv.size > 1) kv[1] else ""
+                return runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrDefault(value)
+            }
+        }
+        return null
     }
 
     private fun respond(

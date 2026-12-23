@@ -153,6 +153,79 @@ object WebImportApi {
         }.toString()
     }
 
+    private data class SelectionQuery(
+        val selectedConfig: LinkedHashMap<Practice, Map<ChapterType, List<QuestionType>>>,
+        val questionsMap: LinkedHashMap<Practice, Map<ChapterType, List<Question>>>,
+        val pdfGroups: List<PdfQuestionGroup>,
+    )
+
+    /**
+     * 按网页勾选的练习 / 章节 / 题型查询题目。
+     * 同时保留按章节合并的题目（导入网页题库用）和按题型分组的题目（导出 PDF 用）。
+     */
+    private suspend fun querySelection(user: CCTRUser, selectionEl: JsonObject): SelectionQuery {
+        val selectedConfig = LinkedHashMap<Practice, Map<ChapterType, List<QuestionType>>>()
+        val questionsMap = LinkedHashMap<Practice, Map<ChapterType, List<Question>>>()
+        val pdfGroups = ArrayList<PdfQuestionGroup>()
+        val practicesById = practicesCache.associateBy { it.practiseId }
+
+        for ((pid, chEl) in selectionEl) {
+            val practice = practicesById[pid] ?: continue
+            val chapterMap = chEl as? JsonObject ?: continue
+            val chapterList = chaptersByPractice[pid] ?: emptyList()
+            val typeList = typesByPractice[pid] ?: emptyList()
+
+            val chosenChapters = LinkedHashMap<ChapterType, List<QuestionType>>()
+            val chosenQuestions = LinkedHashMap<ChapterType, List<Question>>()
+            for ((cid, tidsEl) in chapterMap) {
+                val ch = chapterList.firstOrNull { it.id == cid } ?: continue
+                val ids = (tidsEl as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }?.toSet() ?: emptySet()
+                val types = typeList.filter { it.id in ids }
+                if (types.isEmpty()) continue
+                val chapterQuestions = ArrayList<Question>()
+                val typeGroups = LinkedHashMap<QuestionType, List<Question>>()
+                for (qt in types) {
+                    val a = user.queryQuestionList(practice) {
+                        chapter = listOf(ch)
+                        question = listOf(qt)
+                    }
+                    val b = runCatching {
+                        user.queryQuestionList(practice) {
+                            chapter = listOf(ch)
+                            question = listOf(qt)
+                            practiceType = QueryModel.PracticeType.PRACTICED
+                        }
+                    }.getOrDefault(emptyList())
+                    val unique = (a + b).distinctBy { it.id }
+                    if (unique.isEmpty()) continue
+                    chapterQuestions += unique
+                    typeGroups[qt] = unique
+                }
+                val uniqueChapter = chapterQuestions.distinctBy { it.id }
+                if (uniqueChapter.isEmpty()) continue
+                chosenChapters[ch] = types
+                chosenQuestions[ch] = uniqueChapter
+                for ((qt, list) in typeGroups) {
+                    val typeName = qt.name.ifBlank { "未分类" }
+                    val groupQuestions = list.map { q ->
+                        WebQuizStore.buildQuestionJson(practice, ch, q, typeName) {}
+                    }
+                    pdfGroups += PdfQuestionGroup(
+                        practiceName = practice.practiceName.ifBlank { "练习" },
+                        chapterName = ch.name.ifBlank { "未分章节" },
+                        typeName = typeName,
+                        questions = groupQuestions,
+                    )
+                }
+            }
+            if (chosenChapters.isNotEmpty()) {
+                selectedConfig[practice] = chosenChapters
+                questionsMap[practice] = chosenQuestions
+            }
+        }
+        return SelectionQuery(selectedConfig, questionsMap, pdfGroups)
+    }
+
     /** 导出所选练习/章节/题型到本机网页题库 */
     fun export(body: String): String = runBlocking {
         val user = loggedInUser ?: return@runBlocking errorJson("登录会话已失效，请重新登录", needLogin = true)
@@ -162,52 +235,10 @@ object WebImportApi {
             ?: return@runBlocking errorJson("请先勾选要导入的练习")
 
         runCatching {
-            val selectedConfig = LinkedHashMap<Practice, Map<ChapterType, List<QuestionType>>>()
-            val questionsMap = LinkedHashMap<Practice, Map<ChapterType, List<Question>>>()
-            val practicesById = practicesCache.associateBy { it.practiseId }
+            val bundle = querySelection(user, selectionEl)
+            if (bundle.selectedConfig.isEmpty()) return@runCatching errorJson("所选范围内没有题目，请换一个选择")
 
-            for ((pid, chEl) in selectionEl) {
-                val practice = practicesById[pid] ?: continue
-                val chapterMap = chEl as? JsonObject ?: continue
-                val chapterList = chaptersByPractice[pid] ?: emptyList()
-                val typeList = typesByPractice[pid] ?: emptyList()
-
-                val chosenChapters = LinkedHashMap<ChapterType, List<QuestionType>>()
-                val chosenQuestions = LinkedHashMap<ChapterType, List<Question>>()
-                for ((cid, tidsEl) in chapterMap) {
-                    val ch = chapterList.firstOrNull { it.id == cid } ?: continue
-                    val ids = (tidsEl as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }?.toSet() ?: emptySet()
-                    val types = typeList.filter { it.id in ids }
-                    if (types.isEmpty()) continue
-                    val list = ArrayList<Question>()
-                    for (qt in types) {
-                        val a = user.queryQuestionList(practice) {
-                            chapter = listOf(ch)
-                            question = listOf(qt)
-                        }
-                        val b = runCatching {
-                            user.queryQuestionList(practice) {
-                                chapter = listOf(ch)
-                                question = listOf(qt)
-                                practiceType = QueryModel.PracticeType.PRACTICED
-                            }
-                        }.getOrDefault(emptyList())
-                        list += a
-                        list += b
-                    }
-                    val unique = list.distinctBy { it.id }
-                    if (unique.isEmpty()) continue
-                    chosenChapters[ch] = types
-                    chosenQuestions[ch] = unique
-                }
-                if (chosenChapters.isNotEmpty()) {
-                    selectedConfig[practice] = chosenChapters
-                    questionsMap[practice] = chosenQuestions
-                }
-            }
-            if (selectedConfig.isEmpty()) return@runCatching errorJson("所选范围内没有题目，请换一个选择")
-
-            val result = WebQuizStore.export(selectedConfig, questionsMap) { log.info("web export: $it") }
+            val result = WebQuizStore.export(bundle.selectedConfig, bundle.questionsMap) { log.info("web export: $it") }
             log.info("web import export done: exported=${result.exported}, total=${result.total}")
             buildJsonObject {
                 put("ok", true)
@@ -220,6 +251,43 @@ object WebImportApi {
         }.getOrElse { t ->
             log.warn("web import export failed: ${msg(t)}")
             errorJson(msg(t))
+        }
+    }
+
+    /** 把所选练习/章节/题型直接生成 PDF（不会改动本地网页题库） */
+    fun exportPdf(body: String): PdfExportResult = runBlocking {
+        val user = loggedInUser
+            ?: return@runBlocking PdfExportResult.Failure("登录会话已失效，请重新登录", needLogin = true)
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: return@runBlocking PdfExportResult.Failure("请求格式错误")
+        val selectionEl = root["selection"] as? JsonObject
+            ?: return@runBlocking PdfExportResult.Failure("请先勾选要导出的练习、章节和题型")
+
+        runCatching {
+            val bundle = querySelection(user, selectionEl)
+            if (bundle.pdfGroups.isEmpty()) {
+                return@runCatching PdfExportResult.Failure("所选范围内没有题目，请换一个选择")
+            }
+            val total = bundle.pdfGroups.sumOf { it.questions.size }
+            val practiceNames = bundle.selectedConfig.keys
+                .map { it.practiceName.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val title = if (practiceNames.size == 1) {
+                practiceNames.first()
+            } else {
+                "融智云考题库（已选 $total 题）"
+            }
+            val fileBase = if (practiceNames.size == 1) {
+                "${practiceNames.first()}-已选题目"
+            } else {
+                "融智云考题库-已选题目"
+            }
+            log.info("web pdf export start: groups=${bundle.pdfGroups.size}, questions=$total")
+            WebPdfExporter.render(bundle.pdfGroups, title, fileBase)
+        }.getOrElse { t ->
+            log.warn("web pdf export failed: ${msg(t)}")
+            PdfExportResult.Failure(msg(t))
         }
     }
 

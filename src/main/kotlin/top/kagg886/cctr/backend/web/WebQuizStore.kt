@@ -213,7 +213,7 @@ object WebQuizStore {
         return WebExportResult(exported, added, updated, allQ.size, allP.size)
     }
 
-    private fun buildQuestionJson(
+    fun buildQuestionJson(
         practice: Practice,
         chapter: ChapterType,
         q: Question,
