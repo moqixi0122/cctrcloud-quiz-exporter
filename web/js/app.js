@@ -116,6 +116,7 @@
     trending: svg('<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
     sparkle: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>'),
     menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    upload: svg('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>'),
   };
 
   /* ---------------- 本地存储 ---------------- */
@@ -148,7 +149,7 @@
   }
 
   /* ---------------- 运行期界面状态 ---------------- */
-  const ui = { view: 'home', modal: null, sheetOpen: false, multiSel: {} };
+  const ui = { view: 'home', modal: null, sheetOpen: false, multiSel: {}, import: null };
   let keepScroll = null;
   let clockTimer = null;
 
@@ -341,6 +342,7 @@
         ${item('wrong', ICON.wrongbook, '错题', st.wrong, 'red')}
         ${item('fav', ICON.star, '收藏', st.fav, 'amber')}
       </nav>
+      <button class="btn btn-primary btn-sm topbar-import" data-action="open-import">${ICON.upload}<span>导入题库</span></button>
     </div></header>`;
   }
 
@@ -417,7 +419,7 @@
       <div class="hero-main">
         <span class="hero-kicker">${ICON.sparkle} 融智云考 · 本地题库${DATA.meta && DATA.meta.school ? ' · ' + esc(DATA.meta.school) : ''}</span>
         <h1>${esc(TITLE)}</h1>
-        <p>${isEmpty ? '这个页面只显示你自己导出的题库，不附带任何内置题目、学校或他人数据。在桌面端登录并导入题库后，这里会自动加载。' : `已导入 ${PRACTICES.length} 个练习、共 ${ALL.length} 道题。支持按章节和题型练习、自动判分、答题卡、错题本与收藏，进度保存在本机浏览器。`}</p>
+        <p>${isEmpty ? '这个页面只显示你自己导出的题库，不附带任何内置题目、学校或他人数据。点击「导入题库」登录后即可把账号下的练习导入进来。' : `已导入 ${PRACTICES.length} 个练习、共 ${ALL.length} 道题。支持按章节和题型练习、自动判分、答题卡、错题本与收藏，进度保存在本机浏览器。`}</p>
         <div class="hero-chips">
           ${isEmpty ? `<span class="hero-chip">等待导入题库</span>` : `<span class="hero-chip">${PRACTICES.length} 个练习</span>
           <span class="hero-chip">${ALL.length} 道题</span>
@@ -432,12 +434,15 @@
       <h2>还没有导入题库</h2>
       <p>本程序不附带任何题库内容，所有题目都由使用者用自己的账号导出，只保存在这台电脑上。</p>
       <ol class="empty-steps">
-        <li>在桌面程序窗口右下角点击 <b>≡</b> 菜单，再点击绿色 <b>+</b> 号</li>
-        <li>填写你的 <b>学校代号、用户名、密码和图形验证码</b> 登录</li>
-        <li>勾选要练习的 <b>练习 → 章节 → 题型</b>，导出方式保持「导入网页题库（推荐）」并提交</li>
-        <li>几秒后本页会提示「题库已更新」，你的练习卡片会自动出现</li>
+        <li>点击下方 <b>导入我的题库</b>（或右上角「导入题库」）</li>
+        <li>填写你的 <b>学校代号、用户名、密码和图形验证码</b> 登录（只用于本次登录，不会保存）</li>
+        <li>勾选要导入的 <b>练习 → 章节 → 题型</b>，点击「导入所选」</li>
+        <li>导入完成后页面会自动加载你的题库，直接开始刷题</li>
       </ol>
-      <button class="btn btn-primary" data-action="check-bank">${ICON.refresh} 刷新题库</button>
+      <div class="empty-actions">
+        <button class="btn btn-primary" data-action="open-import">${ICON.upload} 导入我的题库</button>
+        <button class="btn btn-ghost" data-action="check-bank">${ICON.refresh} 刷新题库</button>
+      </div>
     </section>` : `<section class="stat-grid">
       <div class="stat-card">
         <div class="stat-ico teal">${ICON.trending}</div>
@@ -746,9 +751,189 @@
       <div class="list-wrap">${ids.map(id => listCardHtml(QMAP.get(String(id)), 'fav')).join('')}</div>`;
   }
 
+  /* ---------------- 导入题库（网页内登录 + 导出） ---------------- */
+  function newImportState() {
+    return {
+      step: 'login', schoolId: '', username: '', password: '', captcha: '', error: '',
+      loading: false, practices: null, userName: '', selection: {}, captchaTs: Date.now(),
+    };
+  }
+  function impSel(st, pid, cid) {
+    return (st.selection[pid] && st.selection[pid][cid]) || [];
+  }
+  function impSetSel(st, pid, cid, arr) {
+    if (!st.selection[pid]) st.selection[pid] = {};
+    if (arr && arr.length) st.selection[pid][cid] = arr.slice();
+    else delete st.selection[pid][cid];
+    if (!Object.keys(st.selection[pid]).length) delete st.selection[pid];
+  }
+  function impCount(st) {
+    let n = 0;
+    Object.values(st.selection || {}).forEach(ch => Object.values(ch).forEach(a => { n += a.length; }));
+    return n;
+  }
+  function importModalHtml() {
+    const st = ui.import;
+    if (!st) return '';
+    if (st.step === 'login') {
+      return `<div class="modal-mask" data-action="modal-mask">
+        <div class="modal import-modal">
+          <button class="btn btn-ghost btn-icon imp-close" data-action="modal-close" aria-label="关闭" ${st.loading ? 'disabled' : ''}>${ICON.x}</button>
+          <h3>导入我的题库</h3>
+          <p class="m-sub">登录融智云考，把你账号下的练习导入到本机网页题库。账号密码只用于本次登录，不会写入磁盘，也不会发送到其他服务器。</p>
+          ${st.error ? `<div class="imp-error">${esc(st.error)}</div>` : ''}
+          <div class="imp-form">
+            <label class="imp-field"><span>学校代号</span><input data-import-field="schoolId" value="${esc(st.schoolId)}" placeholder="U 开头的学校编号" autocomplete="off" spellcheck="false"></label>
+            <label class="imp-field"><span>用户名</span><input data-import-field="username" value="${esc(st.username)}" placeholder="学号 / 用户名" autocomplete="off" spellcheck="false"></label>
+            <label class="imp-field"><span>密码</span><input type="password" data-import-field="password" value="${esc(st.password)}" placeholder="融智云考登录密码" autocomplete="off"></label>
+            <label class="imp-field"><span>验证码</span>
+              <div class="imp-captcha-row">
+                <input data-import-field="captcha" value="${esc(st.captcha)}" placeholder="输入右侧字符" autocomplete="off" maxlength="8">
+                <img class="imp-captcha" src="/api/cctr/captcha?t=${st.captchaTs}" alt="验证码" title="点击换一张" data-action="import-refresh-captcha">
+              </div>
+            </label>
+          </div>
+          <div class="imp-hint">看不清？<button type="button" class="link-btn" data-action="import-refresh-captcha">换一张验证码</button></div>
+          <div class="modal-actions">
+            <button class="btn btn-outline" data-action="modal-close" ${st.loading ? 'disabled' : ''}>取消</button>
+            <button class="btn btn-primary" data-action="import-login" ${st.loading ? 'disabled' : ''}>${st.loading ? '登录中…' : '登录并查看练习'}</button>
+          </div>
+        </div>
+      </div>`;
+    }
+    const ps = st.practices || [];
+    const total = impCount(st);
+    const cards = ps.map(p => {
+      const typeIds = (p.types || []).map(t => String(t.id));
+      const allCh = typeIds.length > 0 && (p.chapters || []).every(c => {
+        const cur = impSel(st, p.id, c.id);
+        return cur.length === typeIds.length;
+      });
+      const chHtml = (p.chapters || []).map(c => {
+        const cur = impSel(st, p.id, c.id);
+        const all = typeIds.length > 0 && cur.length === typeIds.length;
+        const chips = (p.types || []).map(t => `<button type="button" class="chip ${cur.includes(String(t.id)) ? 'on' : ''}" data-action="imp-toggle-type" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" data-tid="${esc(t.id)}">${esc(t.name)}</button>`).join('');
+        return `<div class="imp-chapter">
+          <label class="imp-chk"><input type="checkbox" data-action="imp-toggle-chapter" data-pid="${esc(p.id)}" data-cid="${esc(c.id)}" ${all ? 'checked' : ''}><span>${esc(c.name)}</span></label>
+          <div class="imp-types">${chips || '<span class="imp-none">该章节暂无题型</span>'}</div>
+        </div>`;
+      }).join('');
+      return `<div class="imp-practice">
+        <div class="imp-p-head">
+          <label class="imp-chk"><input type="checkbox" data-action="imp-toggle-practice" data-pid="${esc(p.id)}" ${allCh ? 'checked' : ''}><b>${esc(p.name)}</b></label>
+          <span class="imp-p-meta">${esc(p.lesson || '')}${p.teacher ? ' · ' + esc(p.teacher) : ''} · ${(p.chapters || []).length} 章 · ${(p.types || []).length} 种题型</span>
+        </div>
+        ${chHtml}
+      </div>`;
+    }).join('');
+    return `<div class="modal-mask" data-action="modal-mask">
+      <div class="modal import-modal import-wide">
+        <button class="btn btn-ghost btn-icon imp-close" data-action="modal-close" aria-label="关闭" ${st.loading ? 'disabled' : ''}>${ICON.x}</button>
+        <h3>选择要导入的练习</h3>
+        <p class="m-sub">当前账号：<b>${esc(st.userName || '')}</b> · 勾选练习、章节和题型，已选 <b>${total}</b> 项</p>
+        ${st.error ? `<div class="imp-error">${esc(st.error)}</div>` : ''}
+        <div class="imp-practices">${ps.length ? cards : '<div class="imp-empty">这个账号下没有可导入的练习</div>'}</div>
+        <div class="modal-actions imp-actions">
+          <button class="btn btn-ghost" data-action="import-logout" ${st.loading ? 'disabled' : ''}>切换账号</button>
+          <span class="imp-grow"></span>
+          <button class="btn btn-outline" data-action="modal-close" ${st.loading ? 'disabled' : ''}>取消</button>
+          <button class="btn btn-primary" data-action="import-export" ${(!total || st.loading) ? 'disabled' : ''}>${st.loading ? '正在查询题目并导入…' : `导入所选（${total}）`}</button>
+        </div>
+      </div>
+    </div>`;
+  }
+  async function openImport() {
+    const prev = ui.import;
+    const st = newImportState();
+    if (prev && prev.schoolId) st.schoolId = prev.schoolId;
+    ui.import = st;
+    ui.modal = { type: 'import' };
+    render();
+    try {
+      const res = await fetch('/api/cctr/session', { cache: 'no-store' });
+      const d = await res.json();
+      if (d && d.loggedIn && Array.isArray(d.practices) && d.practices.length && ui.import === st) {
+        st.step = 'select'; st.practices = d.practices; st.userName = d.userName || ''; st.schoolId = d.schoolId || st.schoolId;
+        render();
+      }
+    } catch (e) { /* 离线模式忽略 */ }
+  }
+  async function doImportLogin() {
+    const st = ui.import;
+    if (!st || st.loading || st.step !== 'login') return;
+    st.schoolId = (st.schoolId || '').trim();
+    st.username = (st.username || '').trim();
+    st.captcha = (st.captcha || '').trim();
+    if (!st.schoolId || !st.username || !st.password) { st.error = '请填写学校代号、用户名和密码'; render(); return; }
+    if (!st.captcha) { st.error = '请输入验证码'; render(); return; }
+    st.loading = true; st.error = ''; render();
+    try {
+      const res = await fetch('/api/cctr/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ schoolId: st.schoolId, username: st.username, password: st.password, captcha: st.captcha }),
+      });
+      const d = await res.json();
+      if (d && d.ok) {
+        st.loading = false; st.password = ''; st.captcha = ''; st.error = '';
+        st.step = 'select'; st.practices = d.practices || []; st.userName = d.userName || st.username; st.selection = {};
+        render();
+      } else {
+        st.loading = false; st.error = (d && d.error) || '登录失败，请检查账号信息';
+        st.captcha = ''; st.captchaTs = Date.now(); render();
+      }
+    } catch (e) {
+      st.loading = false; st.error = '无法连接本地服务，请确认 CCTRQuiz 程序仍在运行';
+      st.captcha = ''; st.captchaTs = Date.now(); render();
+    }
+  }
+  async function doImportExport() {
+    const st = ui.import;
+    if (!st || st.loading || st.step !== 'select') return;
+    const sel = {}; let count = 0;
+    Object.entries(st.selection || {}).forEach(([pid, ch]) => {
+      const o = {};
+      Object.entries(ch || {}).forEach(([cid, ids]) => { if (ids && ids.length) { o[cid] = ids.slice(); count += ids.length; } });
+      if (Object.keys(o).length) sel[pid] = o;
+    });
+    if (!count) { toast('请先勾选要导入的练习、章节和题型'); return; }
+    st.loading = true; st.error = ''; render();
+    try {
+      const res = await fetch('/api/cctr/export', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selection: sel }),
+      });
+      const d = await res.json();
+      if (d && d.ok) {
+        ui.modal = null; ui.import = null;
+        const changed = await syncFromServer(false);
+        if (!changed) render();
+        toast(`导入成功：本次 ${d.exported} 题，题库共 ${d.total} 题`);
+        window.scrollTo(0, 0);
+      } else if (d && d.needLogin) {
+        st.loading = false; st.step = 'login'; st.error = d.error || '登录已失效，请重新登录';
+        st.captcha = ''; st.captchaTs = Date.now(); st.selection = {}; render();
+      } else {
+        st.loading = false; st.error = (d && d.error) || '导入失败，请稍后重试'; render();
+      }
+    } catch (e) {
+      st.loading = false; st.error = '无法连接本地服务，请确认程序仍在运行'; render();
+    }
+  }
+  async function doImportLogout() {
+    const st = ui.import;
+    if (!st || st.loading) return;
+    const schoolId = st.schoolId || '';
+    try { await fetch('/api/cctr/logout', { method: 'POST' }); } catch (e) {}
+    const next = newImportState();
+    next.schoolId = schoolId;
+    ui.import = next;
+    render();
+  }
+
   /* ---------------- 弹窗 ---------------- */
   function modalHtml() {
     const m = ui.modal; if (!m) return '';
+    if (m.type === 'import') return importModalHtml();
     if (m.type === 'summary') {
       const d = m.data;
       return `<div class="modal-mask" data-action="modal-mask">
@@ -847,6 +1032,13 @@
   }
 
   /* ---------------- 事件 ---------------- */
+  function closeModal() {
+    if (ui.modal && ui.modal.type === 'import') {
+      if (ui.import && ui.import.loading) return;
+      ui.import = null;
+    }
+    ui.modal = null; render();
+  }
   function handleAction(action, el) {
     const s = db.session;
     switch (action) {
@@ -861,8 +1053,41 @@
       case 'check-bank': {
         syncFromServer(false).then(changed => {
           if (changed) toast('题库已更新');
-          else toast(ALL.length ? '题库已是最新' : '还没有检测到题库，请先在桌面端导出');
+          else toast(ALL.length ? '题库已是最新' : '还没有题库，请点击「导入题库」登录后导入');
         });
+        break;
+      }
+      case 'open-import': openImport(); break;
+      case 'import-login': doImportLogin(); break;
+      case 'import-export': doImportExport(); break;
+      case 'import-logout': doImportLogout(); break;
+      case 'import-refresh-captcha': {
+        const st = ui.import;
+        if (st && !st.loading) { st.captcha = ''; st.error = ''; st.captchaTs = Date.now(); render(); }
+        break;
+      }
+      case 'imp-toggle-type': {
+        const st = ui.import; if (!st || st.loading) break;
+        const pid = String(el.dataset.pid), cid = String(el.dataset.cid), tid = String(el.dataset.tid);
+        const cur = impSel(st, pid, cid).map(String);
+        const i = cur.indexOf(tid);
+        if (i >= 0) cur.splice(i, 1); else cur.push(tid);
+        impSetSel(st, pid, cid, cur); render();
+        break;
+      }
+      case 'imp-toggle-chapter': {
+        const st = ui.import; if (!st || st.loading) break;
+        const p = (st.practices || []).find(x => String(x.id) === String(el.dataset.pid)); if (!p) break;
+        impSetSel(st, p.id, el.dataset.cid, el.checked ? (p.types || []).map(t => String(t.id)) : []);
+        render();
+        break;
+      }
+      case 'imp-toggle-practice': {
+        const st = ui.import; if (!st || st.loading) break;
+        const p = (st.practices || []).find(x => String(x.id) === String(el.dataset.pid)); if (!p) break;
+        const ids = el.checked ? (p.types || []).map(t => String(t.id)) : [];
+        (p.chapters || []).forEach(c => impSetSel(st, p.id, c.id, ids));
+        render();
         break;
       }
       case 'pick': {
@@ -927,8 +1152,8 @@
       case 'open-sheet': ui.sheetOpen = true; render(); break;
       case 'close-sheet': ui.sheetOpen = false; render(); break;
       case 'sheet-mask': if (el === el.target) { ui.sheetOpen = false; render(); } break;
-      case 'modal-mask': if (el === el.target) { ui.modal = null; render(); } break;
-      case 'modal-close': ui.modal = null; render(); break;
+      case 'modal-mask': if (el === el.target) { closeModal(); } break;
+      case 'modal-close': closeModal(); break;
       case 'summary-continue': ui.modal = null; render(); break;
       case 'summary-home': finishToHome(); break;
       case 'summary-redo': redoWrongOfSession(); break;
@@ -989,6 +1214,10 @@
 
   app.addEventListener('input', e => {
     const t = e.target;
+    if (t && t.matches && t.matches('[data-import-field]')) {
+      if (ui.import) ui.import[t.dataset.importField] = t.value;
+      return;
+    }
     if (t && t.matches && t.matches('textarea[data-draft]')) {
       const id = String(t.dataset.draft);
       db.drafts[id] = t.value;
@@ -999,6 +1228,14 @@
   });
 
   document.addEventListener('keydown', e => {
+    if (ui.modal && ui.modal.type === 'import') {
+      const st = ui.import;
+      if (e.key === 'Escape' && st && !st.loading) { closeModal(); return; }
+      if (e.key === 'Enter' && st && !st.loading && st.step === 'login' && e.target && e.target.matches && e.target.matches('[data-import-field]')) {
+        e.preventDefault(); doImportLogin();
+      }
+      return;
+    }
     if (ui.view !== 'quiz' || ui.modal || ui.sheetOpen || !db.session) return;
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     if (tag === 'textarea' || tag === 'input') return;

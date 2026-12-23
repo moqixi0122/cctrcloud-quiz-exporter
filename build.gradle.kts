@@ -10,7 +10,7 @@ val ktorVersion = extra["ktor.version"] as String
 val exposedVersion = extra["exposed.version"] as String
 
 group = "top.kagg886.cctr"
-version = "1.1.2"
+version = "1.1.3"
 
 repositories {
     maven("https://maven.aliyun.com/repository/public")
@@ -69,7 +69,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
             packageName = "CCTRQuiz"
-            packageVersion = "1.1.2"
+            packageVersion = "1.1.3"
             description = "CCTR quiz bank exporter and local web quiz server"
             vendor = "CCTR Quiz"
             includeAllModules = true

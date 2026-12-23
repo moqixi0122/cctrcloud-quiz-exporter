@@ -62,11 +62,28 @@ object WebServer {
     private fun handle(ex: HttpExchange) {
         try {
             val method = ex.requestMethod ?: "GET"
+            val path = ex.requestURI.path.ifEmpty { "/" }
+
+            // 网页端内置导入题库接口（POST JSON）
+            if (path == "/api/cctr/login" || path == "/api/cctr/export" || path == "/api/cctr/logout") {
+                if (method != "POST") {
+                    respond(ex, 405, "text/plain; charset=utf-8", "Method Not Allowed".toByteArray())
+                    return
+                }
+                val body = ex.requestBody.use { it.readNBytes(2 * 1024 * 1024).toString(StandardCharsets.UTF_8) }
+                val result = when (path) {
+                    "/api/cctr/login" -> WebImportApi.login(body)
+                    "/api/cctr/export" -> WebImportApi.export(body)
+                    else -> WebImportApi.logout()
+                }
+                respond(ex, 200, "application/json; charset=utf-8", result.toByteArray(StandardCharsets.UTF_8), noCache = true)
+                return
+            }
+
             if (method != "GET" && method != "HEAD") {
                 respond(ex, 405, "text/plain; charset=utf-8", "Method Not Allowed".toByteArray())
                 return
             }
-            val path = ex.requestURI.path.ifEmpty { "/" }
             when (path) {
                 "/api/quiz", "/api/quiz/" -> respond(
                     ex, 200, "application/json; charset=utf-8",
@@ -76,6 +93,20 @@ object WebServer {
                 "/api/status" -> respond(
                     ex, 200, "application/json; charset=utf-8",
                     WebQuizStore.statusJson().toByteArray(StandardCharsets.UTF_8), noCache = true
+                )
+
+                "/api/cctr/captcha" -> {
+                    val bytes = WebImportApi.captcha()
+                    if (bytes == null) {
+                        respond(ex, 502, "text/plain; charset=utf-8", "验证码获取失败，请稍后重试".toByteArray(StandardCharsets.UTF_8), noCache = true)
+                    } else {
+                        respond(ex, 200, "image/png", bytes, noCache = true)
+                    }
+                }
+
+                "/api/cctr/session" -> respond(
+                    ex, 200, "application/json; charset=utf-8",
+                    WebImportApi.session().toByteArray(StandardCharsets.UTF_8), noCache = true
                 )
 
                 "/favicon.ico" -> {
