@@ -68,11 +68,11 @@ fun main() {
     TaskManager.start()
     WebServer.start()
     if (!WebServer.isRunning) {
-        showError("本地刷题服务启动失败：端口 ${WebServer.DEFAULT_PORT}-${WebServer.DEFAULT_PORT + 19} 均被占用，请关闭占用端口的程序后重试。")
+        showError("本地刷题服务启动失败：固定端口 ${WebServer.DEFAULT_PORT} 已被其他程序占用，请关闭占用该端口的程序后重试。")
         return
     }
     log.info("web quiz url: ${WebServer.url}")
-    WebServer.lanUrls().forEach { log.info("phone url (same Wi-Fi): $it") }
+    WebServer.lanUrls().forEach { log.info("phone url (https, same Wi-Fi): $it") }
 
     if (System.getenv("CCTR_NO_BROWSER") != "1") {
         Thread {

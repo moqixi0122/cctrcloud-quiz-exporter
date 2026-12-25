@@ -340,7 +340,7 @@
       if (!res.ok) return;
       const h = await res.json();
       LAN_ENABLED = h && h.lan !== false;
-      LAN_URLS = (h && Array.isArray(h.lanUrls) ? h.lanUrls : []).filter(u => typeof u === 'string' && u.startsWith('http://') && u.endsWith('/'));
+      LAN_URLS = (h && Array.isArray(h.lanUrls) ? h.lanUrls : []).filter(u => typeof u === 'string' && (u.startsWith('https://') || u.startsWith('http://')) && u.endsWith('/'));
     } catch (e) { /* 离线模式忽略 */ }
   }
   function fallbackCopy(text) {
@@ -359,13 +359,13 @@
     return `<section class="lan-card">
       <div class="lan-ico">${ICON.phone}</div>
       <div class="lan-main">
-        <div class="lan-title"><b>手机也能刷题</b><span>手机连上同一个 Wi‑Fi，用手机浏览器打开下面的地址就行，这台电脑保持运行就是服务器</span></div>
+        <div class="lan-title"><b>手机也能刷题<span class="lan-badge">HTTPS 加密</span></b><span>手机连上同一个 Wi‑Fi，用手机浏览器打开下面的地址就行，这台电脑保持运行就是服务器</span></div>
         <div class="lan-url-row">
           <code class="lan-url">${esc(primary)}</code>
           <button class="btn btn-soft btn-sm" data-action="copy-lan">${ICON.copy} 复制地址</button>
         </div>
         ${more.length ? `<div class="lan-more">其它网卡地址：${more.map(u => `<code>${esc(u)}</code>`).join(' ')}</div>` : ''}
-        <div class="lan-tip">手机打开后即可做题、看错题和收藏（作答进度保存在各自浏览器里）。首次访问如 Windows 弹出防火墙提示，请勾选「专用网络」并允许；共用公共 Wi‑Fi 时建议关闭局域网访问（设置环境变量 CCTR_LAN=0 后重启程序）。</div>
+        <div class="lan-tip">地址已用 <b>HTTPS 加密传输</b>（自签名证书）：手机第一次打开若提示「连接不是私密连接 / 证书不受信任」，点「高级 → 继续前往」即可，之后可正常做题、看错题和收藏（作答进度保存在各自浏览器里）。想固定网址：在电脑上开启 Windows「移动热点」并让手机连接电脑热点，地址固定为 <code>https://192.168.137.1:8765/</code>；换 Wi‑Fi 或热点后 IP 会变，以本卡片或托盘「复制手机访问地址」为准。首次访问如 Windows 弹出防火墙提示，请勾选「专用网络」并允许；共用公共 Wi‑Fi 时建议设置环境变量 CCTR_LAN=0 关闭局域网访问后重启程序。</div>
       </div>
     </section>`;
   }
@@ -1250,7 +1250,7 @@
       case 'copy-lan': {
         const url = LAN_URLS[0] || '';
         if (!url) { toast('没有检测到可用的局域网地址'); break; }
-        const done = () => toast('已复制手机访问地址：' + url);
+        const done = () => toast('已复制手机访问地址（HTTPS）：' + url);
         if (navigator.clipboard && window.isSecureContext) {
           navigator.clipboard.writeText(url).then(done).catch(() => { if (fallbackCopy(url)) done(); else toast('复制失败，请手动选择地址复制'); });
         } else if (fallbackCopy(url)) done();

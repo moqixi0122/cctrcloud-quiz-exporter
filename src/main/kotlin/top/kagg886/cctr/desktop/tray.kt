@@ -95,7 +95,7 @@ object TrayApp {
         runCatching {
             Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null)
             log.info("phone url copied: $url")
-            trayIcon?.displayMessage("融智云考题库导出", "已复制手机访问地址：$url\n手机连接同一 Wi-Fi 后用浏览器打开即可刷题", TrayIcon.MessageType.INFO)
+            trayIcon?.displayMessage("融智云考题库导出", "已复制手机访问地址（HTTPS 加密）：$url\n手机连接同一 Wi-Fi 后打开，首次需信任自签名证书", TrayIcon.MessageType.INFO)
         }.onFailure { log.warn("copy phone url failed", it) }
     }
 
