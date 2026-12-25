@@ -352,6 +352,20 @@ a.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); bord
 
 .home-foot { margin-top: 34px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
 
+/* 手机访问提示卡（仅电脑本机打开时显示） */
+.lan-card { margin-top: 16px; display: flex; gap: 14px; align-items: flex-start; background: linear-gradient(135deg, #ffffff, #f1fbf8); border: 1px solid #c9ece5; border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow-sm); }
+.lan-ico { width: 42px; height: 42px; border-radius: 13px; background: var(--brand-soft); color: var(--brand-dark); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.lan-ico svg { width: 22px; height: 22px; }
+.lan-main { flex: 1; min-width: 0; }
+.lan-title { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 9px; }
+.lan-title b { font-size: 15px; }
+.lan-title span { font-size: 12.5px; color: var(--text-2); }
+.lan-url-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lan-url { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace; font-size: 16px; font-weight: 700; letter-spacing: .3px; color: var(--brand-deep); background: #fff; border: 1px dashed #9bdcd2; border-radius: 10px; padding: 7px 12px; user-select: all; word-break: break-all; }
+.lan-more { margin-top: 7px; font-size: 12px; color: var(--muted); }
+.lan-more code { font-size: 12px; color: var(--text-2); background: var(--surface-2); border-radius: 6px; padding: 1px 6px; }
+.lan-tip { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+
 /* ---------- 弹窗 / 提示 ---------- */
 .modal-mask { position: fixed; inset: 0; z-index: 100; background: rgba(12, 30, 27, .45); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 20px; animation: fadeIn .18s; }
 .modal { background: #fff; border-radius: 22px; padding: 26px 26px 22px; width: 100%; max-width: 430px; box-shadow: var(--shadow-lg); animation: popIn .22s cubic-bezier(.2, .9, .3, 1.2); }
@@ -417,8 +431,11 @@ a.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); bord
   .nav-item > svg { display: none; }
   .nav-badge { min-width: 17px; height: 17px; padding: 0 4px; font-size: 11px; margin-left: 3px; }
   .nav-item .nav-label-long { display: none; }
-  .page { padding: 16px 0 46px; }
+  .page { padding: 16px 0 calc(52px + env(safe-area-inset-bottom)); }
   .hero { border-radius: 20px; }
+  .lan-card { padding: 13px 13px; gap: 10px; }
+  .lan-ico { width: 36px; height: 36px; border-radius: 11px; }
+  .lan-url { font-size: 14.5px; padding: 6px 10px; }
   .hero h1 { font-size: 22px; }
   .hero p { font-size: 13.5px; }
   .stat-card { padding: 13px 14px; gap: 10px; }
@@ -481,4 +498,23 @@ a.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); bord
   .imp-practices { max-height: 46vh; }
   .imp-p-meta { margin-left: 0; width: 100%; }
   .imp-types { padding-left: 0; }
+}
+
+/* ---------- 手机触控与可读性优化 ---------- */
+html { -webkit-tap-highlight-color: transparent; }
+button, a, .chip, .opt, .ag-btn, .assess-btn, .fav-btn, .sheet-fab { touch-action: manipulation; }
+@media (max-width: 640px) {
+  /* iOS 在输入框字号小于 16px 时会自动放大页面，这里统一到 16px */
+  .imp-field input, .subj-input, .modal input, .modal textarea { font-size: 16px; }
+  .sheet-fab { bottom: calc(16px + env(safe-area-inset-bottom)); right: 14px; }
+  .toast { bottom: calc(78px + env(safe-area-inset-bottom)); max-width: calc(100vw - 32px); white-space: normal; text-align: center; border-radius: 14px; }
+  .opt { min-height: 48px; }
+  .chip { padding: 7px 12px; font-size: 13px; }
+  .ag-btn { min-height: 38px; min-width: 38px; font-size: 13px; }
+  .q-actions-after { flex-wrap: wrap; }
+  .q-nav { flex-wrap: wrap; }
+  .q-nav .spacer { display: none; }
+  .q-nav .btn { flex: 1; justify-content: center; }
+  .q-nav .q-pos { flex-shrink: 0; }
+  .q-nav [data-action="end-session"] { flex-basis: 100%; }
 }

@@ -9,7 +9,9 @@ import java.awt.Image
 import java.awt.MouseInfo
 import java.awt.RenderingHints
 import java.awt.SystemTray
+import java.awt.Toolkit
 import java.awt.TrayIcon
+import java.awt.datatransfer.StringSelection
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
@@ -21,6 +23,7 @@ import javax.swing.SwingUtilities
 import javax.swing.UIManager
 import javax.swing.event.PopupMenuEvent
 import javax.swing.event.PopupMenuListener
+import top.kagg886.cctr.backend.web.WebServer
 import kotlin.system.exitProcess
 
 /** 后台任务（自动导出题库等）的通知队列，由托盘气泡消费 */
@@ -49,7 +52,9 @@ object TrayApp {
             return
         }
         runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
-        val icon = TrayIcon(loadIcon(), "融智云考题库导出 · 双击打开网页").apply {
+        val phoneUrl = WebServer.lanUrls().firstOrNull()
+        val tooltip = if (phoneUrl != null) "融智云考题库导出 · 双击打开网页（手机访问：$phoneUrl）" else "融智云考题库导出 · 双击打开网页"
+        val icon = TrayIcon(loadIcon(), tooltip).apply {
             isImageAutoSize = true
             addActionListener { runCatching { onOpenWeb() } }
         }
@@ -86,6 +91,14 @@ object TrayApp {
         exitProcess(0)
     }
 
+    private fun copyPhoneUrl(url: String) {
+        runCatching {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null)
+            log.info("phone url copied: $url")
+            trayIcon?.displayMessage("融智云考题库导出", "已复制手机访问地址：$url\n手机连接同一 Wi-Fi 后用浏览器打开即可刷题", TrayIcon.MessageType.INFO)
+        }.onFailure { log.warn("copy phone url failed", it) }
+    }
+
     private fun showPopupMenu(onOpenWeb: () -> Unit) {
         val loc = runCatching { MouseInfo.getPointerInfo()?.location }.getOrNull() ?: return
         SwingUtilities.invokeLater {
@@ -97,6 +110,13 @@ object TrayApp {
                     this.font = font
                     addActionListener { runCatching { onOpenWeb() } }
                 })
+                val phone = WebServer.lanUrls().firstOrNull()
+                if (phone != null) {
+                    popup.add(JMenuItem("复制手机访问地址").apply {
+                        this.font = font
+                        addActionListener { copyPhoneUrl(phone) }
+                    })
+                }
                 popup.addSeparator()
                 popup.add(JMenuItem("退出程序").apply {
                     this.font = font

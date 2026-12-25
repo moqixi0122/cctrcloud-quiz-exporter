@@ -14,6 +14,8 @@
   let TITLE = '融智云考 · 在线刷题';
   let dataSig = '';
   let statusRev = '';
+  let LAN_URLS = [];
+  let LAN_ENABLED = true;
   let pendingRefresh = false;
   let pendingToastShown = false;
   const PREFERRED_TYPES = ['单选题', '多选题', '判断题', '填空题', '名词解释', '简答及计算题', '综合题', '论述题', '计算题'];
@@ -118,6 +120,8 @@
     menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
     upload: svg('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>'),
     pdf: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h6"/>'),
+    phone: svg('<rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.3h2"/>'),
+    copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
   };
 
   /* ---------------- 本地存储 ---------------- */
@@ -326,6 +330,46 @@
     startSession(ids, { title: '错题重做', sub: `来自刚才的练习 · 共 ${ids.length} 题`, mode: 'wrong' });
   }
 
+  /* ---------------- 局域网（手机访问） ---------------- */
+  function isLocalHost() {
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
+  }
+  async function loadLanInfo() {
+    try {
+      const res = await fetch('/api/health', { cache: 'no-store' });
+      if (!res.ok) return;
+      const h = await res.json();
+      LAN_ENABLED = h && h.lan !== false;
+      LAN_URLS = (h && Array.isArray(h.lanUrls) ? h.lanUrls : []).filter(u => typeof u === 'string' && u.startsWith('http://') && u.endsWith('/'));
+    } catch (e) { /* 离线模式忽略 */ }
+  }
+  function fallbackCopy(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy'); ta.remove(); return ok;
+    } catch (e) { return false; }
+  }
+  function lanPanelHtml() {
+    if (!isLocalHost() || !LAN_URLS.length) return '';
+    const primary = LAN_URLS[0];
+    const more = LAN_URLS.slice(1);
+    return `<section class="lan-card">
+      <div class="lan-ico">${ICON.phone}</div>
+      <div class="lan-main">
+        <div class="lan-title"><b>手机也能刷题</b><span>手机连上同一个 Wi‑Fi，用手机浏览器打开下面的地址就行，这台电脑保持运行就是服务器</span></div>
+        <div class="lan-url-row">
+          <code class="lan-url">${esc(primary)}</code>
+          <button class="btn btn-soft btn-sm" data-action="copy-lan">${ICON.copy} 复制地址</button>
+        </div>
+        ${more.length ? `<div class="lan-more">其它网卡地址：${more.map(u => `<code>${esc(u)}</code>`).join(' ')}</div>` : ''}
+        <div class="lan-tip">手机打开后即可做题、看错题和收藏（作答进度保存在各自浏览器里）。首次访问如 Windows 弹出防火墙提示，请勾选「专用网络」并允许；共用公共 Wi‑Fi 时建议关闭局域网访问（设置环境变量 CCTR_LAN=0 后重启程序）。</div>
+      </div>
+    </section>`;
+  }
+
   /* ---------------- 顶栏 ---------------- */
   function topbarHtml() {
     const st = globalStats();
@@ -343,7 +387,7 @@
         ${item('wrong', ICON.wrongbook, '错题', st.wrong, 'red')}
         ${item('fav', ICON.star, '收藏', st.fav, 'amber')}
       </nav>
-      <button class="btn btn-primary btn-sm topbar-import" data-action="open-import">${ICON.upload}<span>导入题库</span></button>
+      <button class="btn btn-primary btn-sm topbar-import" data-action="open-import" title="导入题库" aria-label="导入题库">${ICON.upload}<span>导入题库</span></button>
     </div></header>`;
   }
 
@@ -430,6 +474,8 @@
       </div>
       <div class="hero-art">${ICON.book}</div>
     </section>
+
+    ${lanPanelHtml()}
 
     ${isEmpty ? `<section class="empty-bank">
       <div class="empty-ico">${ICON.book}</div>
@@ -1201,6 +1247,16 @@
         }
         break;
       }
+      case 'copy-lan': {
+        const url = LAN_URLS[0] || '';
+        if (!url) { toast('没有检测到可用的局域网地址'); break; }
+        const done = () => toast('已复制手机访问地址：' + url);
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(url).then(done).catch(() => { if (fallbackCopy(url)) done(); else toast('复制失败，请手动选择地址复制'); });
+        } else if (fallbackCopy(url)) done();
+        else toast('复制失败，请手动选择地址复制');
+        break;
+      }
       case 'check-bank': {
         syncFromServer(false).then(changed => {
           if (changed) toast('题库已更新');
@@ -1480,6 +1536,7 @@
   (async function boot() {
     applyData(window.QUIZ_DATA || { questions: [], practices: [] });
     dataSig = dataSigOf(DATA);
+    await loadLanInfo();
     render();
     try {
       const res = await fetch('/api/status', { cache: 'no-store' });

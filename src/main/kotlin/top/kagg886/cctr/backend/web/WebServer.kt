@@ -3,12 +3,16 @@ package top.kagg886.cctr.backend.web
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.util.logging.KtorSimpleLogger
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.awt.Desktop
 import java.io.File
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.URI
 import java.net.URLDecoder
@@ -38,12 +42,52 @@ object WebServer {
 
     val url: String get() = "http://127.0.0.1:$port/"
 
+    /** 默认对局域网开放，手机连同一 Wi‑Fi 后可访问；设置环境变量 CCTR_LAN=0 可关闭 */
+    val lanEnabled: Boolean get() = System.getenv("CCTR_LAN") != "0"
+
+    /**
+     * 本机可被手机 / 其他设备访问的局域网地址（http://<内网IP>:<端口>/）。
+     * 过滤回环、未启用、常见虚拟网卡与 169.254 等非内网地址，优先 192.168.x.x（家用 Wi‑Fi 常见网段）。
+     */
+    fun lanUrls(): List<String> {
+        if (!lanEnabled) return emptyList()
+        val found = LinkedHashSet<String>()
+        runCatching {
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList() ?: emptyList()
+            for (nif in interfaces) {
+                if (!nif.isUp || nif.isLoopback || nif.isVirtual || nif.isPointToPoint) continue
+                val name = (nif.displayName ?: nif.name ?: "").lowercase()
+                if (VIRTUAL_NIC_KEYWORDS.any { name.contains(it) }) continue
+                for (addr in nif.inetAddresses.toList()) {
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                        found += "http://${addr.hostAddress}:$port/"
+                    }
+                }
+            }
+        }.onFailure { log.warn("enumerate lan addresses failed", it) }
+        return found.sortedBy { url ->
+            val host = url.removePrefix("http://").substringBefore(':')
+            when {
+                host.startsWith("192.168.") -> 0
+                host.startsWith("10.") -> 1
+                else -> 2
+            }
+        }
+    }
+
+    private val VIRTUAL_NIC_KEYWORDS = listOf(
+        "vmware", "virtualbox", "vethernet", "hyper-v", "wsl", "docker", "loopback", "tap-", "openvpn",
+        "zerotier", "tailscale", "wireguard", "radmin", "hamachi", "bluetooth", "clash", "mihomo", "sing-box"
+    )
+
     fun start() {
         if (server != null) return
         var lastError: Throwable? = null
         for (p in DEFAULT_PORT until DEFAULT_PORT + 20) {
             try {
-                val s = HttpServer.create(InetSocketAddress("127.0.0.1", p), 0)
+                // 绑定 0.0.0.0 让同一局域网的手机也能打开网页（CCTR_LAN=0 时仅本机可访问）
+                val bindHost = if (lanEnabled) "0.0.0.0" else "127.0.0.1"
+                val s = HttpServer.create(InetSocketAddress(bindHost, p), 0)
                 s.createContext("/") { exchange -> handle(exchange) }
                 // PDF 导出时有一个线程等待无界面浏览器，浏览器又会回连本服务加载打印页和图片，
                 // 因此线程数需要留出余量，避免并发导出时互相占满。
@@ -54,7 +98,8 @@ object WebServer {
                 server = s
                 port = p
                 runCatching { portFile.writeText(p.toString()) }
-                log.info("web quiz server started: $url")
+                log.info("web quiz server started: $url (bind=$bindHost)")
+                lanUrls().forEach { log.info("phone url (same Wi-Fi): $it") }
                 return
             } catch (e: Throwable) {
                 lastError = e
@@ -198,10 +243,16 @@ object WebServer {
                     ex.sendResponseHeaders(204, -1)
                 }
 
-                "/api/health" -> respond(
-                    ex, 200, "application/json; charset=utf-8",
-                    """{"ok":true,"port":$port,"app":"$APP_ID"}""".toByteArray(StandardCharsets.UTF_8), noCache = true
-                )
+                "/api/health" -> {
+                    val json = buildJsonObject {
+                        put("ok", true)
+                        put("port", port)
+                        put("app", APP_ID)
+                        put("lan", lanEnabled)
+                        putJsonArray("lanUrls") { lanUrls().forEach { add(it) } }
+                    }.toString()
+                    respond(ex, 200, "application/json; charset=utf-8", json.toByteArray(StandardCharsets.UTF_8), noCache = true)
+                }
 
                 else -> serveStatic(ex, path)
             }

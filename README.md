@@ -76,6 +76,7 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 - 支持题库合并、去重和更新
 - 将题库导出为 A4 PDF
 - 提供本地网页刷题、错题本和收藏夹
+- 手机 / 平板连同一 Wi‑Fi 后即可打开网址刷题（电脑当服务器，网页已适配手机）
 - 不需要部署服务器，数据保存在自己的电脑上
 
 项目地址：<https://github.com/moqixi0122/cctrcloud-quiz-exporter>
@@ -112,7 +113,8 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 - **练习总结**：正确率、用时、一键重做本次错题
 - 键盘快捷键：`A–D` / `1–4` 选项，`←` / `→` 切换题目
 - 进度保存在浏览器 `localStorage`，刷新 / 重启不丢
-- 响应式布局，手机访问同一局域网地址也可用
+- **手机 / 平板也能刷题**：页面已适配手机触控与大屏小屏，电脑作为服务器，手机连同一 Wi‑Fi 后打开 `http://<电脑局域网IP>:8765/` 即可做题（详见下方「手机 / 平板刷题」）
+- 响应式布局，手机端底部「答题卡」弹层、适合手指点击的选项与按钮、输入框不触发 iOS 缩放
 - 旧版的 PDF 文档 / 图片压缩包桌面任务代码仍保留在源码中（`ExportType.PDF / IMG`），但桌面窗口自 1.1.4 起不再显示；网页端现已提供结构化生成 PDF 的能力（单个 PDF 文件），图片压缩包仍仅在旧桌面源码中保留
 
 ## 系统要求
@@ -125,7 +127,7 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 
 ### 1. 下载程序
 
-前往 [Releases](https://github.com/moqixi0122/cctrcloud-quiz-exporter/releases/latest) 下载最新的 Windows 压缩包（示例：`rz-yk-export-1.1.6-windows-x64.zip`，约 118 MB），解压后得到 `融智云考题库导出/` 目录。
+前往 [Releases](https://github.com/moqixi0122/cctrcloud-quiz-exporter/releases/latest) 下载最新的 Windows 压缩包（示例：`融智云考题库导出-1.1.7-windows-x64.zip`，约 118 MB），解压后得到 `融智云考题库导出/` 目录。
 
 ### 2. 启动程序
 
@@ -133,7 +135,8 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 
 - 启动本地服务 `http://127.0.0.1:8765/`（被占用时自动顺延到 8766~8784）
 - 用默认浏览器打开刷题页面
-- 在系统托盘放置一个图标：右键可「打开刷题网页 / 退出程序」，双击图标可重新打开网页
+- 在系统托盘放置一个图标：右键可「打开刷题网页 / 复制手机访问地址 / 退出程序」，双击图标可重新打开网页
+- 同时监听局域网：同一 Wi‑Fi 下的手机 / 平板可以访问（网页首页会显示手机访问地址）
 
 ### 3. 导入自己的题库
 
@@ -142,6 +145,39 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 > **找不到托盘图标？** Windows 11 默认把新程序的托盘图标收进任务栏右下角的 `^` 溢出区里，点开 `^` 就能看到本程序的绿色书本图标（可把它拖到任务栏上固定显示）。
 >
 > **如何退出程序？** 程序没有主窗口：关闭浏览器标签页不会停止服务。需要退出时，请右键托盘图标 →「退出程序」。退出后本地服务随之停止，再次刷题重新双击 `融智云考题库导出.exe` 即可。
+
+## 手机 / 平板刷题（电脑当服务器）
+
+网页已做手机适配：电脑运行本程序作为服务器，手机连**同一个 Wi‑Fi / 局域网**，直接用手机浏览器打开访问地址即可刷题、看错题本和收藏，不需要安装 App。
+
+![手机访问提示](docs/demo-phone-access.png)
+
+**获取访问地址（任选其一）**
+
+1. 电脑浏览器打开 `http://127.0.0.1:8765/`，首页会显示「手机也能刷题」卡片，内含 `http://<电脑局域网IP>:8765/` 和「复制地址」按钮
+2. 右键系统托盘图标 →「复制手机访问地址」
+3. 查看运行日志 `~/cctr-desktop/log/latest.log` 中的 `phone url (same Wi-Fi): ...`
+
+**在手机上打开**
+
+1. 确认手机和电脑连接同一个 Wi‑Fi（手机不要开着流量代理 / VPN）
+2. 手机浏览器输入上面的地址（如 `http://192.168.1.23:8765/`），即可看到你的题库
+3. 电脑上的程序保持运行就是服务器：电脑休眠 / 退出程序 / 断开 Wi‑Fi 后手机将无法访问
+4. 进度保存在各自浏览器里：手机和电脑的练习记录、错题本、收藏互不同步；题库本身由电脑提供，在电脑网页导入新题库后，手机刷新即可看到
+
+**打不开怎么办**
+
+- 首次在手机访问时，Windows 可能弹出「Windows 安全中心警报（Windows Defender 防火墙已阻止此应用的某些功能）」，请勾选「专用网络」并点击「允许访问」（公共网络可不勾）
+- 若已点过「取消」：以管理员身份打开终端执行：
+  `netsh advfirewall firewall add rule name="CCTRQuiz Web" dir=in action=allow protocol=TCP localport=8765`
+- 仍打不开：确认手机和电脑在同一网段（例如都在 `192.168.1.x`，不是访客 Wi‑Fi / AP 隔离）；电脑开了 VPN / 代理 / 虚拟机网卡时地址可能取错，可尝试首页列出的「其它网卡地址」，或在电脑 `ipconfig` 中找「无线局域网适配器 WLAN / 以太网」的 IPv4 地址，把 `:8765/` 拼在后面
+- 手机端遇到旧页面缓存：下拉刷新或换浏览器无痕窗口
+
+**安全提示**
+
+- 局域网访问为 HTTP 明文，仅适合家庭 / 宿舍 / 个人热点等可信网络；公共 Wi‑Fi 请关闭：设置环境变量 `CCTR_LAN=0` 后重启程序（服务将只监听 `127.0.0.1`，只有本机能访问）
+- 同一局域网内知道地址的设备都能打开刷题页，并可访问登录 / 导入 / 导出接口；不要在公司、学校等共享网络里长期开放
+- 服务只监听本机与局域网，不会映射到公网
 
 ## 把你账号的题库导入网页
 
@@ -175,7 +211,8 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 - 仓库与发布包不包含任何个人账号、密码、作答记录，也不包含任何学校 / 教师 / 课程题库内容；测试代码只从环境变量 `CCTR_SCHOOL_ID` / `CCTR_USERNAME` / `CCTR_PASSWORD` 读取登录信息
 - 程序不保存密码：网页端的登录表单内容仅存在于内存，不写入磁盘或浏览器存储；网页题库里也不记录学号、姓名或作答历史（刷题进度只存在你自己浏览器的 localStorage）
 - 默认题库为空：首次启动网页显示导入引导，只有使用者自己登录并导出后才会出现题目；导出结果写入本机 `~/cctr-desktop/web/questions.json`，不会上传
-- 本地 Web 服务只监听 `127.0.0.1`，仅在当前电脑可访问，不会对局域网或外网开放
+- 本地 Web 服务只监听本机与局域网：默认对同一 Wi‑Fi 开放以便手机访问，不映射公网；不希望在共享网络暴露时可设置环境变量 `CCTR_LAN=0`，服务将只监听 `127.0.0.1`
+- 手机访问同样走本机服务提供的题库，不会把题库上传到任何外部服务器；作答进度保存在各自浏览器本地
 
 ## 数据存放位置 / Local Data
 
@@ -209,9 +246,9 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 | POST | `/api/quiz/pdf` | 导出本地网页题库 PDF：`{practiceId, chapterId, type}` 按当前筛选，或 `{ids:[...], title}` 导出指定题目 |
 | GET | `/api/pdf/page?token=...` | PDF 排版用本地打印页（仅本机回环访问，临时令牌） |
 | POST | `/api/cctr/logout` | 退出当前网页登录会话 |
-| GET | `/api/health` | `{"ok":true,"port":8765,"app":"cctr-quiz"}`（同时用于单实例探测） |
+| GET | `/api/health` | `{"ok":true,"port":8765,"app":"cctr-quiz","lan":true,"lanUrls":["http://192.168.1.23:8765/"]}`（同时用于单实例探测） |
 
-服务只监听 `127.0.0.1`，不对局域网 / 外网开放。
+服务默认绑定 `0.0.0.0`（同一局域网可访问，供手机使用）；设置 `CCTR_LAN=0` 后仅监听 `127.0.0.1`。无论哪种方式都不会映射到公网。
 
 ## 题库 JSON 结构 / Data Format
 

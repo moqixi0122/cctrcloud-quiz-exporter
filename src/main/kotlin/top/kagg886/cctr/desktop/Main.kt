@@ -72,6 +72,7 @@ fun main() {
         return
     }
     log.info("web quiz url: ${WebServer.url}")
+    WebServer.lanUrls().forEach { log.info("phone url (same Wi-Fi): $it") }
 
     if (System.getenv("CCTR_NO_BROWSER") != "1") {
         Thread {
