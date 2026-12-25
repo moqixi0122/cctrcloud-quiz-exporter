@@ -127,7 +127,7 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 
 ### 1. 下载程序
 
-前往 [Releases](https://github.com/moqixi0122/cctrcloud-quiz-exporter/releases/latest) 下载最新的 Windows 压缩包（示例：`融智云考题库导出-1.1.8-windows-x64.zip`，约 118 MB），解压后得到 `融智云考题库导出/` 目录。
+前往 [Releases](https://github.com/moqixi0122/cctrcloud-quiz-exporter/releases/latest) 下载最新的 Windows 压缩包（示例：`融智云考题库导出-1.1.9-windows-x64.zip`，约 118 MB），解压后得到 `融智云考题库导出/` 目录。
 
 ### 2. 启动程序
 
@@ -152,6 +152,8 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 
 - **端口固定**：手机与本机都用 8765 端口，程序不会再顺延到 8766+。
 - **HTTPS 加密**：手机访问走 HTTPS（自签名证书），同网段抓包看不到题库、账号输入与作答内容；本机 `http://127.0.0.1:8765/` 仍为回环明文，无浏览器证书提示。
+- **同一端口自动识别协议**：手机直接输入 `192.168.x.x:8765` 或误写成 `http://` 时，会收到 308 自动跳转到 `https://192.168.x.x:8765/`，不用手动改地址。
+- **兼容开关**：如果手机自带浏览器完全不允许继续访问自签名证书，可设置环境变量 `CCTR_TLS=0` 后重启程序，局域网改用明文 HTTP（不加密，仅供可信网络临时使用）；去掉该变量即恢复 HTTPS。
 - **地址自动跟随网络**：电脑换了 Wi‑Fi 或手机热点，局域网 IP 会变，程序每 4 秒自动检测并在新 IP 上重绑 HTTPS；以首页卡片或托盘「复制手机访问地址」为准。
 
 ![手机访问提示](docs/demo-phone-access.png)
@@ -183,7 +185,7 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 
 **打不开怎么办**
 
-- 确认地址是 `https://` 且端口是 `:8765`；写成 `http://` 时局域网端口只接受 HTTPS，会打不开
+- 地址端口是 `:8765`；写成 `http://` 或省略协议时程序会自动跳到 `https://`，若浏览器显示证书警告请按下面步骤继续。若手机浏览器根本不提供「继续前往」，设置环境变量 `CCTR_TLS=0` 后重启程序，再用 `http://<IP>:8765/` 访问（明文，仅可信网络）
 - 先试 `https://<电脑IP>:8765/api/health`：能显示 `{"ok":true,...}` 说明网络已通；打不开时把手机浏览器地址栏里最新的 IP 与首页卡片核对
 - 首次在手机访问时，Windows 可能弹出「Windows 安全中心警报（Windows Defender 防火墙已阻止此应用的某些功能）」，请勾选「专用网络」并点击「允许访问」（公共网络可不勾）
 - 若已点过「取消」：以管理员身份打开终端执行：
@@ -265,9 +267,9 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 | POST | `/api/quiz/pdf` | 导出本地网页题库 PDF：`{practiceId, chapterId, type}` 按当前筛选，或 `{ids:[...], title}` 导出指定题目 |
 | GET | `/api/pdf/page?token=...` | PDF 排版用本地打印页（仅本机回环访问，临时令牌） |
 | POST | `/api/cctr/logout` | 退出当前网页登录会话 |
-| GET | `/api/health` | `{"ok":true,"port":8765,"app":"cctr-quiz","lan":true,"lanUrls":["https://192.168.1.23:8765/"]}`（同时用于单实例探测） |
+| GET | `/api/health` | `{"ok":true,"port":8765,"app":"cctr-quiz","lan":true,"tls":true,"lanUrls":["https://192.168.1.23:8765/"]}`（同时用于单实例探测） |
 
-固定端口 `8765`：本机回环 `127.0.0.1:8765` 提供 HTTP；局域网内每个内网 IP 的 `8765` 仅提供 HTTPS（自签名证书，网络切换时自动重绑）。设置 `CCTR_LAN=0` 后局域网监听全部关闭，仅保留 `127.0.0.1`。无论哪种方式都不会映射到公网。
+固定端口 `8765`：本机回环 `127.0.0.1:8765` 提供 HTTP；局域网内每个内网 IP 的 `8765` 由协议识别网关监听（TLS 走 HTTPS 并转发到本机服务，明文 HTTP 自动 308 跳到 HTTPS；网络切换时自动重绑；`CCTR_TLS=0` 时局域网为明文 HTTP）。设置 `CCTR_LAN=0` 后局域网监听全部关闭，仅保留 `127.0.0.1`。无论哪种方式都不会映射到公网。
 
 ## 题库 JSON 结构 / Data Format
 

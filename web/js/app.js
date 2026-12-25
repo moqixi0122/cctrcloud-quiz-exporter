@@ -355,17 +355,21 @@
   function lanPanelHtml() {
     if (!isLocalHost() || !LAN_URLS.length) return '';
     const primary = LAN_URLS[0];
+    const secure = primary.startsWith('https://');
     const more = LAN_URLS.slice(1);
+    const tip = secure
+      ? '地址已用 <b>HTTPS 加密传输</b>（自签名证书）：手机直接输入 <code>IP:8765</code> 或误用 http:// 也会自动跳到加密地址。手机第一次打开若提示「连接不是私密连接 / 证书不受信任」，点「高级 → 继续前往」即可，之后可正常做题、看错题和收藏（作答进度保存在各自浏览器里）。想固定网址：在电脑上开启 Windows「移动热点」并让手机连接电脑热点，地址固定为 <code>https://192.168.137.1:8765/</code>；换 Wi‑Fi 或热点后 IP 会变，以本卡片或托盘「复制手机访问地址」为准。首次访问如 Windows 弹出防火墙提示，请勾选「专用网络」并允许；共用公共 Wi‑Fi 时建议设置环境变量 CCTR_LAN=0 关闭局域网访问后重启程序。'
+      : '当前以 <b>HTTP 明文</b>提供（已设置环境变量 <code>CCTR_TLS=0</code> 关闭加密），仅建议在可信网络使用。想固定网址可在电脑上开启 Windows「移动热点」让手机连接，地址固定为 <code>http://192.168.137.1:8765/</code>；换 Wi‑Fi 或热点后 IP 会变，以本卡片或托盘「复制手机访问地址」为准。共用公共 Wi‑Fi 时建议设置环境变量 <code>CCTR_LAN=0</code> 关闭局域网访问后重启程序。';
     return `<section class="lan-card">
       <div class="lan-ico">${ICON.phone}</div>
       <div class="lan-main">
-        <div class="lan-title"><b>手机也能刷题<span class="lan-badge">HTTPS 加密</span></b><span>手机连上同一个 Wi‑Fi，用手机浏览器打开下面的地址就行，这台电脑保持运行就是服务器</span></div>
+        <div class="lan-title"><b>手机也能刷题<span class="lan-badge">${secure ? 'HTTPS 加密' : '未加密'}</span></b><span>手机连上同一个 Wi‑Fi，用手机浏览器打开下面的地址就行，这台电脑保持运行就是服务器</span></div>
         <div class="lan-url-row">
           <code class="lan-url">${esc(primary)}</code>
           <button class="btn btn-soft btn-sm" data-action="copy-lan">${ICON.copy} 复制地址</button>
         </div>
         ${more.length ? `<div class="lan-more">其它网卡地址：${more.map(u => `<code>${esc(u)}</code>`).join(' ')}</div>` : ''}
-        <div class="lan-tip">地址已用 <b>HTTPS 加密传输</b>（自签名证书）：手机第一次打开若提示「连接不是私密连接 / 证书不受信任」，点「高级 → 继续前往」即可，之后可正常做题、看错题和收藏（作答进度保存在各自浏览器里）。想固定网址：在电脑上开启 Windows「移动热点」并让手机连接电脑热点，地址固定为 <code>https://192.168.137.1:8765/</code>；换 Wi‑Fi 或热点后 IP 会变，以本卡片或托盘「复制手机访问地址」为准。首次访问如 Windows 弹出防火墙提示，请勾选「专用网络」并允许；共用公共 Wi‑Fi 时建议设置环境变量 CCTR_LAN=0 关闭局域网访问后重启程序。</div>
+        <div class="lan-tip">${tip}</div>
       </div>
     </section>`;
   }
