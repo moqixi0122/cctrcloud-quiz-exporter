@@ -415,6 +415,26 @@ object WebServer {
                     WebQuizStore.statusJson().toByteArray(StandardCharsets.UTF_8), noCache = true
                 )
 
+                // 手机端题库同步：目录（可选择题库）+ 单题库压缩包（data.json + img/*）
+                "/api/sync/catalog" -> respond(
+                    ex, 200, "application/json; charset=utf-8",
+                    WebQuizStore.syncCatalogJson().toByteArray(StandardCharsets.UTF_8), noCache = true
+                )
+
+                "/api/sync/bank" -> {
+                    val id = queryParam(ex.requestURI.rawQuery, "id").orEmpty()
+                    val zip = WebQuizStore.bankZipBytes(id)
+                    if (zip == null) {
+                        val body = buildJsonObject {
+                            put("ok", false)
+                            put("error", "题库不存在")
+                        }.toString()
+                        respond(ex, 404, "application/json; charset=utf-8", body.toByteArray(StandardCharsets.UTF_8), noCache = true)
+                    } else {
+                        respond(ex, 200, "application/zip", zip, noCache = true)
+                    }
+                }
+
                 "/api/cctr/captcha" -> {
                     val bytes = WebImportApi.captcha()
                     if (bytes == null) {

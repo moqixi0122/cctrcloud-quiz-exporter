@@ -127,7 +127,7 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 
 ### 1. 下载程序
 
-前往 [Releases](https://github.com/moqixi0122/cctrcloud-quiz-exporter/releases/latest) 下载最新的 Windows 压缩包（示例：`融智云考题库导出-1.1.9-windows-x64.zip`，约 118 MB），解压后得到 `融智云考题库导出/` 目录。
+前往 [Releases](https://github.com/moqixi0122/cctrcloud-quiz-exporter/releases/latest) 下载最新的 Windows 压缩包（示例：`融智云考题库导出-1.2.0-windows-x64.zip`，约 119 MB），解压后得到 `融智云考题库导出/` 目录。
 
 ### 2. 启动程序
 
@@ -145,6 +145,15 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 > **找不到托盘图标？** Windows 11 默认把新程序的托盘图标收进任务栏右下角的 `^` 溢出区里，点开 `^` 就能看到本程序的绿色书本图标（可把它拖到任务栏上固定显示）。
 >
 > **如何退出程序？** 程序没有主窗口：关闭浏览器标签页不会停止服务。需要退出时，请右键托盘图标 →「退出程序」。退出后本地服务随之停止，再次刷题重新双击 `融智云考题库导出.exe` 即可。
+
+## 手机 App 按需同步题库（1.2.0+）
+
+配套手机离线刷题 App（`融智云考刷题 1.2.0+`）可以把电脑当作「题库仓库」：手机连同一局域网 → 打开 App「题库管理」→ 看到电脑上的全部题库（每个练习一个题库包，显示题数 / 题型 / 更新时间 / 大小）→ 勾选需要的导入到手机。导入后电脑关机也能离线刷题；手机上也能单独删除某个题库，错题本 / 收藏 / 作答记录会保留，重新导入后自动恢复。
+
+- 电脑端的题库包由 `~/cctr-desktop/web/questions.json` 自动按练习（`practiceId`）拆分到 `~/cctr-desktop/web/banks/p_<id>.json`，每次在网页导入新题后自动更新；内容变化才算新版本（`version` 为内容 SHA-256）
+- 手机端 App 在「融智云考刷题 → 题库管理」中自动发现电脑（记住上次地址 / 电脑移动热点固定地址 `192.168.137.1`，也可手动输入电脑 IP）；连接失败不影响已安装题库离线刷题
+- 同步接口（局域网 HTTPS 同一端口 8765）：`GET /api/sync/catalog` 返回题库目录（只有元数据、不含题目正文），`GET /api/sync/bank?id=p_<practiceId>` 返回该题库压缩包（`data.json` + `img/*`）
+- 电脑需保持本程序运行；退出程序或电脑关机后无法同步，但手机上已导入的题库照常使用
 
 ## 手机 / 平板刷题（电脑当服务器）
 
@@ -243,6 +252,7 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 | --- | --- |
 | `web/questions.json` | 你导入的网页题库（合并后的题库）；不存在时网页显示空题库导入引导 |
 | `web/assets/img/` | 导出时下载到本地的题目图片 |
+| `web/banks/p_<练习id>.json` | 按练习拆分的题库包（手机 App 按需同步用）；由 `questions.json` 自动生成，内容 SHA-256 为版本号，可整个目录删除（下次同步前会自动重建） |
 | `web/server.port` | 当前实例实际监听的端口（运行时自动生成，供单实例探测用） |
 | `cctr.db` | 桌面端任务记录（SQLite） |
 | `config/edge.json` | Edge 版本、路径与驱动池大小（仅旧版 WebDriver PDF / 图片导出用到） |
@@ -268,6 +278,8 @@ CCTRCloud Quiz Exporter is an open-source Windows desktop application for export
 | GET | `/api/pdf/page?token=...` | PDF 排版用本地打印页（仅本机回环访问，临时令牌） |
 | POST | `/api/cctr/logout` | 退出当前网页登录会话 |
 | GET | `/api/health` | `{"ok":true,"port":8765,"app":"cctr-quiz","lan":true,"tls":true,"lanUrls":["https://192.168.1.23:8765/"]}`（同时用于单实例探测） |
+| GET | `/api/sync/catalog` | 手机同步用题库目录：`{"ok":true,"banks":[{"id":"p_26184","name":"计网练习-第1-2章","count":71,"version":"...","contentKey":"...","updatedAt":"...","size":160617,"imageCount":4,...}]}` |
+| GET | `/api/sync/bank?id=p_<practiceId>` | 下载单个题库压缩包（`application/zip`：`data.json` + `img/*`）；不存在返回 404 JSON |
 
 固定端口 `8765`：本机回环 `127.0.0.1:8765` 提供 HTTP；局域网内每个内网 IP 的 `8765` 由协议识别网关监听（TLS 走 HTTPS 并转发到本机服务，明文 HTTP 自动 308 跳到 HTTPS；网络切换时自动重绑；`CCTR_TLS=0` 时局域网为明文 HTTP）。设置 `CCTR_LAN=0` 后局域网监听全部关闭，仅保留 `127.0.0.1`。无论哪种方式都不会映射到公网。
 
